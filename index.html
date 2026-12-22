@@ -35,6 +35,18 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1p
 .ov{aspect-ratio:1;max-width:560px;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:var(--sf);border:1px solid var(--bd);border-radius:8px}
 .wrap{overflow-x:auto}
 .pc{width:100%;height:auto;display:block;pointer-events:none}button .pc{width:36px;height:36px}.bd{background-size:100% 100%;background-image:var(--boardimg,none)}body.bi .sq.l,body.bi .sq.d{background:transparent}
+.bd{position:relative;grid-template-rows:repeat(8,1fr);aspect-ratio:1;touch-action:none;user-select:none}
+.sq{display:block;aspect-ratio:auto;min-width:0;min-height:0;font-size:inherit}
+.pc{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+button .pc{position:static;width:36px;height:36px;cursor:pointer}
+.sq>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:9.5cqw;pointer-events:none}
+.tg::after{left:36%;top:36%}
+.co{position:absolute;font-style:normal;font-size:clamp(8px,1.9cqw,12px);font-weight:700;line-height:1;pointer-events:none}.co.r{left:3px;top:3px}.co.f{right:3px;bottom:2px}
+.sq.l .co{color:var(--dk)}.sq.d .co{color:var(--lt)}
+.ar{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.mini .co{display:none}.mini .bd{pointer-events:none}
+.pal{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.pal button{width:44px;height:44px;padding:3px;background:var(--dk);display:flex;align-items:center;justify-content:center;touch-action:none;font-size:20px;color:#fff}.pal button.on{outline:3px solid var(--ac)}.pal button .pc{width:100%;height:100%}
+.ck{display:inline-flex;gap:4px;align-items:center;margin:0 10px 0 0}.ck input{width:auto;margin:0;display:inline}
 </style></head><body><div id="nav"></div><div id="app"></div>
 <script>
 const $=s=>document.querySelector(s),K='woodpecker.v1',START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -60,11 +72,35 @@ if(BOARD_IMG){document.body.classList.add('bi');document.documentElement.style.s
 // ---------- board ----------
 const grid=f=>f.split(' ')[0].split('/').map(r=>{const o=[];for(const c of r){if(/\d/.test(c))for(let i=0;i<+c;i++)o.push('');else o.push(c)}return o});
 function toFen(g,t,c){return g.map(r=>{let s='',n=0;for(const x of r){if(!x)n++;else{if(n){s+=n;n=0}s+=x}}if(n)s+=n;return s}).join('/')+` ${t} ${c||'-'} - 0 1`}
+function arrowSVG(a,fl){const c=q=>{const f='abcdefgh'.indexOf(q[0]),r=8-q[1];return[(fl?7-f:f)+.5,(fl?7-r:r)+.5]},[x1,y1]=c(a[0]),[x2,y2]=c(a[1]),col=a[2]||'#15781b';
+if(a[0]==a[1])return`<circle cx="${x1}" cy="${y1}" r=".46" fill="none" stroke="${col}" stroke-width=".07" opacity=".8"/>`;
+const L=Math.hypot(x2-x1,y2-y1),ux=(x2-x1)/L,uy=(y2-y1)/L,hx=x2-ux*.34,hy=y2-uy*.34;
+return`<g opacity=".8" fill="${col}" stroke="${col}"><line x1="${x1}" y1="${y1}" x2="${hx}" y2="${hy}" stroke-width=".16" stroke-linecap="round"/><polygon stroke="none" points="${x2},${y2} ${hx-uy*.21},${hy+ux*.21} ${hx+uy*.21},${hy-ux*.21}"/></g>`}
 function bdHTML(fen,o={}){const gr=grid(fen);let h='<div class="bd">';
 for(let i=0;i<8;i++)for(let j=0;j<8;j++){const r=o.flip?7-i:i,f=o.flip?7-j:j,sq='abcdefgh'[f]+(8-r),p=gr[r]&&gr[r][f]||'',c=['sq',(r+f)%2?'d':'l'];
 if(o.sel==sq)c.push('sel');if(o.last&&o.last.includes(sq))c.push('last');if(o.hint==sq)c.push('hint');if(o.bad==sq)c.push('bad');if(o.tg&&o.tg.includes(sq))c.push(p?'cap':'tg');
-h+=`<div class="${c.join(' ')}" data-sq="${sq}">${p?pcImg(p):''}</div>`}return h+'</div>'}
-let onSq=null;document.addEventListener('click',e=>{const s=e.target.closest('[data-sq]');if(s&&onSq)onSq(s.dataset.sq)});
+h+=`<div class="${c.join(' ')}" data-sq="${sq}">${p?pcImg(p):''}${j==0?`<i class="co r">${8-r}</i>`:''}${i==7?`<i class="co f">${'abcdefgh'[f]}</i>`:''}</div>`}
+return h+`<svg class="ar" viewBox="0 0 8 8">${(o.ar||[]).map(a=>arrowSVG(a,o.flip)).join('')}</svg></div>`}
+// click / drag & drop / right-click arrows (shared by training and editor)
+let onSq=null,onDrop=null,canDrag=null,shp=null,rd=null,dn=null,gh=null,rc=null;
+const sqAt=e=>{const t=document.elementFromPoint(e.clientX,e.clientY);const q=t&&t.closest('[data-sq]');return q?q.dataset.sq:null};
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.bd'))e.preventDefault()});
+document.addEventListener('pointerdown',e=>{const q=e.target.closest('[data-sq]'),pl=e.target.closest('[data-pal]');
+if(e.button==2){if(q&&shp)rc=q.dataset.sq;return}if(e.button!==0)return;
+if(pl&&onDrop)dn={pal:pl.dataset.pal,x:e.clientX,y:e.clientY,img:pl.querySelector('img')};
+else if(q&&onSq)dn={sq:q.dataset.sq,x:e.clientX,y:e.clientY,img:q.querySelector('img.pc')}});
+document.addEventListener('pointermove',e=>{if(!dn||dn.nd)return;
+if(!gh){if(Math.hypot(e.clientX-dn.x,e.clientY-dn.y)<6)return;
+if(!onDrop||!dn.img||(dn.sq&&!(canDrag&&canDrag(dn.sq)))){dn.nd=1;return}
+const q=document.querySelector('.bd .sq'),w=q?q.getBoundingClientRect().width:44;gh=dn.img.cloneNode();gh.className='';gh.style.cssText=`position:fixed;z-index:99;pointer-events:none;width:${w}px;height:${w}px`;dn.w=w;document.body.appendChild(gh);
+if(dn.sq){if(shp)shp.ar.length=0;onSq(dn.sq);const x=document.querySelector(`[data-sq="${dn.sq}"] img.pc`);if(x)x.style.opacity=.3}}
+gh.style.left=e.clientX-dn.w/2+'px';gh.style.top=e.clientY-dn.w/2+'px'});
+document.addEventListener('pointerup',e=>{
+if(e.button==2&&rc){const a=rc,b=sqAt(e);rc=null;if(b&&shp){const i=shp.ar.findIndex(x=>x[0]==a&&x[1]==b);i<0?shp.ar.push([a,b]):shp.ar.splice(i,1);rd&&rd()}return}
+if(!dn)return;const d=dn;dn=null;
+if(gh){gh.remove();gh=null;onDrop(d.sq,sqAt(e),d.pal);return}
+if(d.pal)return;if(shp)shp.ar.length=0;onSq&&onSq(d.sq)});
+document.addEventListener('pointercancel',()=>{if(gh){gh.remove();gh=null}dn=null;rc=null});
 function pick(P,sq){if(P.sel&&P.tg.includes(sq)){const from=P.sel,ms=P.g.moves({square:from,verbose:true}).filter(m=>m.to===sq);P.sel=null;P.tg=[];if(ms[0].promotion){P.pr={from,to:sq};return'pr'}return{from,to:sq}}
 const mv=P.g.moves({square:sq,verbose:true});P.sel=mv.length?sq:null;P.tg=mv.map(m=>m.to);return null}
 const promoHTML=(P,w)=>P.pr?`<div class="row">Promote to: ${['q','r','b','n'].map(p=>`<button onclick="promo('${p}','${w}')">${pcImg(P.g.turn()=='w'?p.toUpperCase():p)}</button>`).join('')}</div>`:'';
@@ -75,7 +111,7 @@ const cf=(k,fn)=>{if(pend===k){pend=null;fn()}else{pend=k;render();setTimeout(()
 const cb=(k,fn,l='Delete')=>`<button class="dg" onclick="cf('${k}',()=>${fn})">${pend==k?'Confirm?':l}</button>`;
 function go(v){if(v=='create'&&!E)newE();view=v;render()}
 function render(){$('#nav').innerHTML=[['dash','Dashboard'],['sets','Puzzle Sets'],['lib','Puzzle Library'],['create','Create Puzzle'],['hist','Training History']].map(([k,n])=>`<button class="${view==k||(k=='dash'&&(view=='train'||view=='sum'))?'on':''}" onclick="go('${k}')">${n}</button>`).join('');
-onSq=null;$('#app').innerHTML=views[view]();if(view=='create')drawEd()}
+onSq=onDrop=canDrag=shp=rd=null;$('#app').innerHTML=views[view]();if(view=='create')drawEd()}
 const startBtn=s=>{const a=act();if(a&&a.setId==s.id)return`<button class="pri" onclick="resume()">Resume round</button>`;if(a)return`<button disabled title="Finish or abandon the current round first">Start round</button>`;return s.ids.length?`<button class="pri" onclick="startRound('${s.id}')">Start round ${roundsOf(s.id).length+1}</button>`:'<button disabled>Empty set</button>'};
 // ---------- dashboard ----------
 function dash(){const a=act();let h='<h1>Dashboard</h1>';
@@ -103,41 +139,67 @@ return`<div class="card row" style="align-items:flex-start;flex-wrap:nowrap"><di
 <div class="row"><button onclick="edit('${p.id}')">Edit</button>${cb('p'+p.id,`delPuz('${p.id}')`)}<select onchange="addTo(this.value,'${p.id}')"><option value="">Add to set…</option>${db.sets.filter(s=>!s.ids.includes(p.id)).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div></div></div>`}).join('')||'<p class="mut">No puzzles yet.</p>')}
 function delPuz(id){db.puzzles=db.puzzles.filter(p=>p.id!=id);db.sets.forEach(s=>s.ids=s.ids.filter(x=>x!=id));save();render()}
 // ---------- editor ----------
-function newE(){E={id:null,title:'',notes:'',fen:START,gr:grid(START),turn:'w',cas:'KQkq',sol:'',tool:'P',flip:false,rec:null}}
-function edit(id){const p=pz(id),f=p.fen.split(' ');E={id,title:p.title,notes:p.notes||'',fen:p.fen,gr:grid(p.fen),turn:f[1],cas:f[2]=='-'?'':f[2],sol:p.solution.join(' '),tool:'P',flip:f[1]=='b',rec:null};go('create')}
+const getSq=q=>E.gr[8-q[1]]['abcdefgh'.indexOf(q[0])],setSq=(q,v)=>{E.gr[8-q[1]]['abcdefgh'.indexOf(q[0])]=v},mvP=(a,b)=>{const p=getSq(a);setSq(a,'');setSq(b,p)};
+function newE(){E={id:null,title:'',notes:'',fen:START,gr:grid(START),turn:'w',cas:'KQkq',sol:'',tool:'m',flip:false,rec:null,ar:[],sel:null,setId:''}}
+function edit(id){const p=pz(id),f=p.fen.split(' ');E={id,title:p.title,notes:p.notes||'',fen:p.fen,gr:grid(p.fen),turn:f[1],cas:f[2]=='-'?'':f[2],sol:p.solution.join(' '),tool:'m',flip:f[1]=='b',rec:null,ar:[],sel:null,setId:''};go('create')}
 const sanCas=(g,c)=>[['K',7,4,7,7,'K','R'],['Q',7,4,7,0,'K','R'],['k',0,4,0,7,'k','r'],['q',0,4,0,0,'k','r']].filter(([ch,r,f,rr,rf,kk,rk])=>(c||'').includes(ch)&&g[r][f]==kk&&g[rr][rf]==rk).map(x=>x[0]).join('');
 function sync(){E.fen=toFen(E.gr,E.turn,sanCas(E.gr,E.cas));$('#fen').value=E.fen;drawEd()}
-function fenIn(v){E.fen=v;if(V(v)){const p=v.split(' ');E.gr=grid(v);E.turn=p[1]||'w';E.cas=p[2]=='-'?'':(p[2]||'');$('#trn').value=E.turn;$('#cas').value=E.cas;drawEd()}}
+function syncForm(){$('#trn').value=E.turn;document.querySelectorAll('.ck input').forEach(i=>i.checked=E.cas.includes(i.dataset.c))}
+function tcas(c,on){E.cas=E.cas.replace(c,'')+(on?c:'');sync()}
+function fenIn(v){v=v.trim();if(/^\S+$/.test(v))v+=' w KQkq - 0 1';E.fen=v;if(V(v)){const p=v.split(' ');E.gr=grid(v);E.turn=p[1]||'w';E.cas=p[2]=='-'?'':(p[2]||'');E.sel=null;syncForm();drawEd()}else status()}
+function parseSol(fen,text){const g=new Chess(fen),san=[],toks=text.replace(/\{[^}]*\}/g,' ').replace(/\d+\.(\.\.)?/g,' ').split(/\s+/).filter(t=>t&&!/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
+if(!toks.length)return{san,err:'Enter the solution moves.'};for(const t of toks){const m=g.move(t,{sloppy:true});if(!m)return{san,err:`Illegal move "${t}" at ply ${san.length+1}.`};san.push(m.san)}return{san}}
+function status(){const el=$('#st');if(!el)return;if(!V(E.fen)){el.className='bad';el.textContent=new Chess().validate_fen(E.fen).error||'Invalid position';return}
+const r=E.sol.trim()?parseSol(E.fen,E.sol):null;el.className=r&&r.err?'bad':'ok';el.textContent='✓ Valid position · '+(E.turn=='w'?'White':'Black')+' to move'+(r?(r.err?' · '+r.err:` · solution (${r.san.length} plies): ${r.san.join(' ')}`):'')}
 function createV(){return`<h1>${E.id?'Edit':'Create'} puzzle</h1><div class="tr"><div id="edb"></div><div>
 <label>Title<input value="${esc(E.title)}" oninput="E.title=this.value" placeholder="Optional title"></label>
-<label>FEN<input id="fen" value="${esc(E.fen)}" oninput="fenIn(this.value)"></label>
-<div class="row"><label style="flex:1">Side to move<select id="trn" onchange="E.turn=this.value;sync()"><option value="w" ${E.turn=='w'?'selected':''}>White</option><option value="b" ${E.turn=='b'?'selected':''}>Black</option></select></label><label style="flex:1">Castling<input id="cas" value="${esc(E.cas)}" oninput="E.cas=this.value;sync()"></label></div>
-<label>Solution (SAN, both sides, e.g. Qh5+ Kg8 Qxf7#) — or use “Record solution” on the board<textarea id="sol" oninput="E.sol=this.value">${esc(E.sol)}</textarea></label>
+<label>FEN (paste a full FEN, or just the piece placement)<input id="fen" value="${esc(E.fen)}" oninput="fenIn(this.value)"></label>
+<div class="row"><label style="flex:1">Side to move<select id="trn" onchange="E.turn=this.value;sync()"><option value="w" ${E.turn=='w'?'selected':''}>White</option><option value="b" ${E.turn=='b'?'selected':''}>Black</option></select></label><div><span class="mut" style="font-size:13px">Castling rights</span><div>${['K','Q','k','q'].map(c=>`<label class="ck"><input type="checkbox" data-c="${c}" ${E.cas.includes(c)?'checked':''} onchange="tcas('${c}',this.checked)">${c}</label>`).join('')}</div></div></div>
+<label>Solution (SAN like Qh5+ Kg8 Qxf7#, or e2e4 — both sides)<textarea id="sol" oninput="E.sol=this.value;status()">${esc(E.sol)}</textarea></label>
+<div class="row"><button onclick="startRec()">● Record solution on board</button><button onclick="E.sol='';$('#sol').value='';E.rec=null;drawEd()">Clear solution</button></div><div id="st" style="margin:6px 0"></div>
 <label>Notes<textarea oninput="E.notes=this.value">${esc(E.notes)}</textarea></label>
-<div id="err" class="bad"></div><div class="row"><button class="pri" onclick="savePuz()">Save puzzle</button><button onclick="newE();render()">New / clear form</button></div></div></div>`}
-function drawEd(){const el=$('#edb');if(!el)return;let h;
-if(E.rec){const g=E.rec.g;onSq=sq=>{const x=pick(E.rec.P,sq);if(x==='pr')return drawEd();if(x)recMove(x.from,x.to);else drawEd()};
-h=bdHTML(g.fen(),{flip:E.flip,sel:E.rec.P.sel,tg:E.rec.P.tg,last:E.rec.last})+promoHTML(E.rec.P,'e')+`<div class="row"><b>Recording…</b><button onclick="recUndo()">Undo move</button><button onclick="E.rec=null;drawEd()">Done</button><button onclick="E.flip=!E.flip;drawEd()">Flip</button></div>`}
-else{onSq=sq=>{E.gr[8-sq[1]]['abcdefgh'.indexOf(sq[0])]=E.tool=='x'?'':E.tool;sync()};
-h=bdHTML(E.fen,{flip:E.flip})+'<div class="row pal">'+'KQRBNPkqrbnp'.split('').map(p=>`<button class="${E.tool==p?'on':''} ${p==p.toUpperCase()?'w':'b'}" onclick="E.tool='${p}';drawEd()">${pcImg(p)}</button>`).join('')+`<button class="${E.tool=='x'?'on':''}" onclick="E.tool='x';drawEd()">✕</button></div><div class="row"><button onclick="E.gr=grid('8/8/8/8/8/8/8/8 w');E.cas='';$('#cas').value='';sync()">Clear board</button><button onclick="fenIn(START);$('#fen').value=START">Start position</button><button onclick="E.flip=!E.flip;drawEd()">Flip</button><button class="pri" onclick="startRec()">Record solution on board</button></div>`}
-el.innerHTML=h}
-function startRec(){sync();if(!V(E.fen)){$('#err').textContent='Fix the position first (both kings required, valid FEN).';return}$('#err').textContent='';E.rec={g:new Chess(E.fen),P:{sel:null,tg:[]}};E.sol='';$('#sol').value='';drawEd()}
-function recMove(from,to,pr){const m=E.rec.g.move({from,to,promotion:pr||'q'});E.rec.last=[from,to];E.sol=(E.sol+' '+m.san).trim();$('#sol').value=E.sol;drawEd()}
-function recUndo(){E.rec.g.undo();E.rec.last=null;E.sol=E.sol.split(' ').slice(0,-1).join(' ');$('#sol').value=E.sol;drawEd()}
-function savePuz(){const er=m=>{$('#err').textContent=m};sync();if(!V(E.fen))return er('Invalid FEN (needs both kings and a valid layout).');
-const g=new Chess(E.fen),toks=E.sol.replace(/\d+\.(\.\.)?/g,' ').split(/\s+/).filter(t=>t&&!/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));if(!toks.length)return er('Enter the solution moves.');
-const san=[];for(const t of toks){const m=g.move(t,{sloppy:true});if(!m)return er(`Illegal move "${t}" at ply ${san.length+1}.`);san.push(m.san)}
-const p={id:E.id||uid(),title:E.title.trim()||'Puzzle '+(db.puzzles.length+1),fen:E.fen,solution:san,notes:E.notes};const i=db.puzzles.findIndex(x=>x.id==p.id);i<0?db.puzzles.push(p):db.puzzles[i]=p;save();E=null;go('lib')}
+<div class="row"><select id="tset" onchange="E.setId=this.value"><option value="">Don't add to a set</option>${db.sets.map(s=>`<option value="${s.id}" ${E.setId==s.id?'selected':''}>Add to: ${esc(s.name)}</option>`).join('')}</select><input id="nset" placeholder="or new set name" style="flex:1"></div>
+<div id="err" class="bad"></div><div class="row"><button class="pri" onclick="savePuz()">Save puzzle</button><button onclick="savePuz(1)">Save &amp; add another</button><button onclick="newE();render()">Clear form</button></div></div></div>
+<div class="card" style="margin-top:14px"><b>Bulk import</b><div class="mut">One puzzle per line: <code>FEN ; solution ; title (optional)</code>. Goes into the set chosen above.</div><textarea id="bulk" style="width:100%" placeholder="6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1 ; Ra8# ; Back rank"></textarea><div class="row"><button onclick="bulk()">Import lines</button></div><div id="bst"></div></div>`}
+function drawEd(){const el=$('#edb');if(!el)return;shp=E;rd=drawEd;let h;
+if(E.rec){const R=E.rec,g=R.g;
+onSq=q=>{const x=pick(R.P,q);if(x==='pr'||!x)drawEd();else recMove(x.from,x.to)};
+canDrag=q=>g.moves({square:q}).length>0;
+onDrop=(f,t)=>{if(t&&t!=f)onSq(t);else if(!t){R.P.sel=null;R.P.tg=[];drawEd()}};
+h=bdHTML(g.fen(),{flip:E.flip,sel:R.P.sel,tg:R.P.tg,last:R.last,ar:E.ar})+promoHTML(R.P,'e')+`<div class="row"><b class="ok">● Recording — play the moves for both sides</b></div><div class="row"><button onclick="recUndo()">Undo move</button><button class="pri" onclick="E.rec=null;drawEd()">Done</button><button onclick="E.flip=!E.flip;drawEd()">Flip</button></div>`}
+else{onSq=q=>{const t=E.tool;if(t=='m'){if(E.sel&&E.sel!=q){mvP(E.sel,q);E.sel=null;sync()}else{E.sel=(E.sel!=q&&getSq(q))?q:null;drawEd()}}else{setSq(q,t=='x'?'':t);sync()}};
+canDrag=q=>!!getSq(q);
+onDrop=(f,t,pal)=>{if(pal){if(t)setSq(t,pal)}else if(!t)setSq(f,'');else if(t!=f)mvP(f,t);E.sel=null;sync()};
+const pb=p=>`<button data-pal="${p}" class="${E.tool==p?'on':''}" onclick="E.tool='${p}';drawEd()">${pcImg(p)}</button>`;
+h=bdHTML(E.fen,{flip:E.flip,sel:E.sel,ar:E.ar})+`<div class="pal"><button class="${E.tool=='m'?'on':''}" title="Move pieces" onclick="E.tool='m';drawEd()">✥</button>${'KQRBNP'.split('').map(pb).join('')}<button class="${E.tool=='x'?'on':''}" title="Eraser" onclick="E.tool='x';drawEd()">✕</button></div><div class="pal"><span style="width:44px"></span>${'kqrbnp'.split('').map(pb).join('')}</div>
+<div class="mut" style="font-size:13px">Drag pieces to move them; drag off the board to delete; drag from the palette to add (or pick a piece and click squares). Right-drag draws arrows.</div>
+<div class="row"><button onclick="E.gr=grid('8/8/8/8/8/8/8/8 w');E.cas='';syncForm();sync()">Clear board</button><button onclick="fenIn(START);$('#fen').value=START">Start position</button><button onclick="E.flip=!E.flip;drawEd()">Flip</button></div>`}
+el.innerHTML=h;status()}
+function startRec(){sync();if(!V(E.fen)){$('#err').className='bad';$('#err').textContent='Fix the position first.';return}$('#err').textContent='';const g=new Chess(E.fen);E.rec={g,P:{g,sel:null,tg:[]},last:null};E.sol='';$('#sol').value='';drawEd()}
+function recMove(from,to,pr){const m=E.rec.g.move({from,to,promotion:pr||'q'});E.rec.last=[from,to];E.rec.P.sel=null;E.rec.P.tg=[];E.sol=(E.sol+' '+m.san).trim();$('#sol').value=E.sol;drawEd()}
+function recUndo(){E.rec.g.undo();E.rec.last=null;E.rec.P.sel=null;E.rec.P.tg=[];E.sol=E.sol.split(' ').slice(0,-1).join(' ');$('#sol').value=E.sol;drawEd()}
+function savePuz(again){const er=m=>{$('#err').className='bad';$('#err').textContent=m};sync();if(!V(E.fen))return er('Invalid position.');const r=parseSol(E.fen,E.sol);if(r.err)return er(r.err);
+const p={id:E.id||uid(),title:E.title.trim()||'Puzzle '+(db.puzzles.length+1),fen:E.fen,solution:r.san,notes:E.notes},i=db.puzzles.findIndex(x=>x.id==p.id);i<0?db.puzzles.push(p):db.puzzles[i]=p;
+let sid=E.setId;const nn=$('#nset').value.trim();if(nn){const st={id:uid(),name:nn,ids:[]};db.sets.push(st);sid=st.id}
+if(sid){const st=setOf(sid);if(st&&!st.ids.includes(p.id))st.ids.push(p.id)}save();
+if(again){newE();E.setId=sid;render();$('#err').className='ok';$('#err').textContent='Saved "'+p.title+'". Add the next one.'}else{E=null;go('lib')}}
+function bulk(){const sid=E.setId,ls=$('#bulk').value.split('\n').map(l=>l.trim()).filter(Boolean),er=[];let ok=0;
+ls.forEach((l,i)=>{const[f0,s0,t0]=l.split(/\s*[;|]\s*/);let f=(f0||'').trim();if(/^\S+$/.test(f))f+=' w - - 0 1';if(!V(f))return er.push(`Line ${i+1}: invalid FEN`);const r=parseSol(f,s0||'');if(r.err)return er.push(`Line ${i+1}: ${r.err}`);
+const p={id:uid(),title:(t0||'').trim()||'Puzzle '+(db.puzzles.length+1),fen:f,solution:r.san,notes:''};db.puzzles.push(p);if(sid&&setOf(sid))setOf(sid).ids.push(p.id);ok++});
+save();$('#bst').innerHTML=`<span class="ok">Imported ${ok} puzzle${ok==1?'':'s'}.</span>`+er.map(x=>`<div class="bad">${esc(x)}</div>`).join('')}
 // ---------- training ----------
 const sumT=()=>Object.values(act().res).reduce((a,r)=>a+r.t,0);
 function startRound(id){db.active={setId:id,order:[...setOf(id).ids],idx:0,res:{},paused:false};save();resume()}
 function resume(){loadPuz();if(!act())return;act().paused=false;last=Date.now();view='train';render()}
 function loadPuz(){const a=act();a.order=a.order.filter(pz);if(!a.order.length){db.active=null;save();return go('dash')}if(a.idx>=a.order.length)return finish();
 const puz=pz(a.order[a.idx]),g=new Chess(puz.fen);a.res[puz.id]=a.res[puz.id]||{t:0,m:0,h:0,r:0,ok:0,w:[]};
-T={g,P:{g,sel:null,tg:[]},puz,pid:puz.id,sol:puz.solution,ply:0,state:'play',flip:g.turn()=='b',last:null,hint:null,bad:null,busy:0,msg:''}}
+T={g,P:{g,sel:null,tg:[]},puz,pid:puz.id,sol:puz.solution,ply:0,state:'play',flip:g.turn()=='b',last:null,hint:null,bad:null,busy:0,msg:'',ar:[]}}
 function trainV(){const a=act();if(!a||!T)return'<p>No round in progress.</p>';const s=setOf(a.setId),r=a.res[T.pid],n=a.order.length,pl=T.state=='play'&&!T.busy;
+shp=T;rd=render;
 onSq=sq=>{if(a.paused||T.busy||T.state!='play')return;const x=pick(T.P,sq);if(x==='pr'||!x)render();else attempt(x.from,x.to)};
-const board=a.paused?`<div class="ov"><b class="big">Paused</b><span class="mut">Board hidden while paused</span><button class="pri" onclick="act().paused=false;last=Date.now();render()">Resume</button></div>`:bdHTML(T.g.fen(),{flip:T.flip,sel:T.P.sel,tg:T.P.tg,last:T.last,hint:T.hint,bad:T.bad})+promoHTML(T.P,'t');
+canDrag=sq=>!a.paused&&!T.busy&&T.state=='play'&&T.g.moves({square:sq}).length>0;
+onDrop=(f,t)=>{if(t&&t!=f)onSq(t);else if(!t){T.P.sel=null;T.P.tg=[];render()}};
+const board=a.paused?`<div class="ov"><b class="big">Paused</b><span class="mut">Board hidden while paused</span><button class="pri" onclick="act().paused=false;last=Date.now();render()">Resume</button></div>`:bdHTML(T.g.fen(),{flip:T.flip,sel:T.P.sel,tg:T.P.tg,last:T.last,hint:T.hint,bad:T.bad,ar:T.ar})+promoHTML(T.P,'t');
 return`<div class="tr"><div>${board}</div><div><div class="mut">${esc(s?.name)} · round ${roundsOf(a.setId).length+1}</div><h1 style="margin:2px 0">Puzzle ${a.idx+1} / ${n}</h1><div class="bar"><i style="width:${a.idx/n*100}%"></i></div>
 <div>${esc(T.puz.title)} — <b>${T.g.turn()=='w'?'White':'Black'}</b> to move</div>
 <div class="row"><span>Puzzle <b id="tm">${fmt(r.t)}</b></span><span>Round <b id="tt">${fmt(sumT())}</b></span><span>Mistakes <b>${r.m}</b></span><span>Hints <b>${r.h}</b></span></div>
@@ -149,13 +211,13 @@ function hint(){const c=new Chess(T.g.fen()),m=c.move(T.sol[T.ply],{sloppy:true}
 function tUndo(){do{T.g.undo();T.ply--}while(T.ply%2);T.last=T.hint=T.bad=null;T.P.sel=null;T.P.tg=[];T.msg='';render()}
 function tRestart(){T.g=new Chess(T.puz.fen);T.P={g:T.g,sel:null,tg:[]};T.ply=0;T.last=T.hint=T.bad=null;T.msg='';render()}
 function abandon(){db.active=null;T=null;save();go('dash')}
-function attempt(from,to,pr){const a=act(),t=T,g=t.g,r=a.res[t.pid],m=g.move({from,to,promotion:pr||'q'});t.hint=t.bad=null;t.msg='';
+function attempt(from,to,pr){const a=act(),t=T,g=t.g,r=a.res[t.pid],m=g.move({from,to,promotion:pr||'q'});t.hint=t.bad=null;t.msg='';t.ar=[];
 if(g.in_checkmate()||norm(m.san)==norm(t.sol[t.ply])){t.last=[from,to];t.ply++;if(g.in_checkmate()||t.ply>=t.sol.length)return solved();t.busy=1;render();
 setTimeout(()=>{if(T!==t)return;const o=g.move(t.sol[t.ply],{sloppy:true});t.last=[o.from,o.to];t.ply++;t.busy=0;t.ply>=t.sol.length?solved():render()},450)}
 else{g.undo();r.m++;r.w.push(m.san);t.bad=to;t.msg='✗ '+m.san+' is not the solution';save();render()}}
 function solved(){const a=act(),t=T;t.state='solved';a.res[t.pid].ok=1;t.msg='✓ Solved — '+solSan();t.hint=null;save();render();setTimeout(()=>{if(T===t&&act()&&view=='train')next()},t.puz.notes?1800:1000)}
 function reveal(){const a=act(),t=T;a.res[t.pid].r=1;t.state='revealed';t.hint=null;t.g=new Chess(t.puz.fen);t.P={g:t.g,sel:null,tg:[]};t.ply=0;t.last=null;t.msg='Solution: '+solSan();save();render();
-const iv=setInterval(()=>{if(T!==t||t.ply>=t.sol.length)return clearInterval(iv);const o=t.g.move(t.sol[t.ply],{sloppy:true});t.last=[o.from,o.to];t.ply++;render()},700)}
+const iv=setInterval(()=>{if(T!==t||t.ply>=t.sol.length)return clearInterval(iv);const o=t.g.move(t.sol[t.ply],{sloppy:true});t.last=[o.from,o.to];t.ar=[[o.from,o.to]];t.ply++;render()},700)}
 function next(){const a=act();a.idx++;save();if(a.idx>=a.order.length)return finish();loadPuz();render()}
 function finish(){const a=act(),rs=Object.values(a.res),n=a.order.length,tot=rs.reduce((x,r)=>x+r.t,0),sm=k=>rs.reduce((x,r)=>x+r[k],0);
 const R={id:uid(),setId:a.setId,n:roundsOf(a.setId).length+1,date:Date.now(),total:tot,count:n,solved:rs.filter(r=>r.ok&&!r.r).length,clean:rs.filter(r=>r.ok&&!r.r&&!r.m).length,mistakes:sm('m'),hints:sm('h'),reveals:sm('r'),avg:tot/n,res:a.res};
