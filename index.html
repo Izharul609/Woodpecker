@@ -2,6 +2,8 @@
 <meta name="claude:search" content="A chess puzzle trainer based on the Woodpecker Method. Create puzzles from FEN or a board editor, group them into sets, and solve each set over repeated timed rounds while tracking speed and accuracy. Minimal board-focused design; similar to a spaced-repetition puzzle drill app.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
 <style>
 :root{--bg:#f6f5f1;--sf:#fff;--tx:#1f2328;--mu:#6b7280;--bd:#e3e1da;--ac:#2f7d57;--lt:#f0d9b5;--dk:#b58863;--ok:#2f7d57;--bad:#c0392b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161512;--sf:#211f1c;--tx:#e8e6e1;--mu:#9a968c;--bd:#38352f;--ac:#5fb58a;--lt:#f0d9b5;--dk:#b58863;--ok:#5fb58a;--bad:#e5786b;color-scheme:dark}}
@@ -55,7 +57,8 @@ button .pc{position:static;width:36px;height:36px;cursor:pointer}
 const $=s=>document.querySelector(s),K='woodpecker.v1',START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let db={puzzles:[],sets:[],rounds:[],active:null,seeded:0};
 try{const s=localStorage.getItem(K);if(s)db=Object.assign(db,JSON.parse(s))}catch(e){}
-const save=()=>{try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}};
+const store=()=>{try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}},save=()=>{db.mtime=Date.now();store();sched()};
+let sb=null,user=null,pt=null,syncing=false,cs={m:'',e:0};
 const uid=()=>Math.random().toString(36).slice(2,9),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=ms=>{const t=Math.round(ms/100),m=Math.floor(t/600),s=(t%600)/10;return m+':'+(s<10?'0':'')+s.toFixed(1)},pct=x=>Math.round(x*100)+'%';
 const pz=id=>db.puzzles.find(p=>p.id==id),setOf=id=>db.sets.find(s=>s.id==id),act=()=>db.active;
@@ -114,7 +117,7 @@ const cf=(k,fn)=>{if(pend===k){pend=null;fn()}else{pend=k;render();setTimeout(()
 const cb=(k,fn,l='Delete')=>`<button class="dg" onclick="cf('${k}',()=>${fn})">${pend==k?'Confirm?':l}</button>`;
 function go(v){if(v=='create'&&!E)newE();view=v;render()}
 function render(){$('#nav').innerHTML=[['dash','Dashboard'],['sets','Puzzle Sets'],['lib','Puzzle Library'],['create','Create Puzzle'],['hist','Training History']].map(([k,n])=>`<button class="${view==k||(k=='dash'&&(view=='train'||view=='sum'))?'on':''}" onclick="go('${k}')">${n}</button>`).join('');
-onSq=onDrop=canDrag=shp=rd=null;$('#app').innerHTML=views[view]();if(view=='create')drawEd()}
+$('#nav').innerHTML+=`<span class="sp"></span><span class="mut" id="cl" style="align-self:center;font-size:13px;cursor:pointer;padding:0 8px" onclick="go('dash')">${cloudLbl()}</span>`;onSq=onDrop=canDrag=shp=rd=null;$('#app').innerHTML=views[view]();if(view=='create')drawEd()}
 const startBtn=s=>{const a=act();if(a&&a.setId==s.id)return`<button class="pri" onclick="resume()">Resume round</button>`;if(a)return`<button disabled title="Finish or abandon the current round first">Start round</button>`;return s.ids.length?`<button class="pri" onclick="startRound('${s.id}')">Start round ${roundsOf(s.id).length+1}</button>`:'<button disabled>Empty set</button>'};
 // ---------- dashboard ----------
 function dash(){const a=act();let h='<h1>Dashboard</h1>';
@@ -122,7 +125,7 @@ if(a)h+=`<div class="card ban row">Round in progress: <b>${esc(setOf(a.setId)?.n
 h+='<h2>Puzzle sets</h2><div class="grid">'+(db.sets.map(s=>{const rs=roundsOf(s.id),b=rs.length?Math.min(...rs.map(r=>r.total)):null;return`<div class="card"><b>${esc(s.name)}</b><div class="mut">${s.ids.length} puzzles · ${rs.length} rounds</div><div class="row">Best: <b>${b!=null?fmt(b):'—'}</b></div>${startBtn(s)}</div>`}).join('')||'<p class="mut">No sets yet — create one under Puzzle Sets.</p>')+'</div><h2>Recent activity</h2><div class="card wrap">';
 const rec=[...db.rounds].sort((a,b)=>b.date-a.date).slice(0,8);
 h+=rec.length?'<table>'+rec.map(r=>`<tr><td>${esc(setOf(r.setId)?.name||'(deleted)')}</td><td>Round ${r.n}</td><td>${fmt(r.total)}</td><td>${pct(r.clean/r.count)}</td><td class="mut">${new Date(r.date).toLocaleDateString()}</td></tr>`).join('')+'</table>':'<span class="mut">No rounds completed yet.</span>';
-return h+`</div><h2>Backup &amp; storage</h2><div class="card"><div class="mut" style="margin-bottom:8px">Everything is stored in this browser on this device (localStorage) — not on GitHub or any server. Export regularly to back up or move to another device.</div><div class="row"><button onclick="exportData()">Export JSON</button><input type="file" accept=".json,application/json" onchange="loadFile(this)">${cb('imp','importData()','Import (replaces all)')}</div><textarea id="bk" placeholder="Export fills this box (copy it somewhere safe). To restore, paste JSON here or choose a file, then Import." style="width:100%"></textarea><div id="bkm" class="mut"></div></div>`}
+return h+`</div>${cloudCard()}<h2>Backup &amp; storage</h2><div class="card"><div class="mut" style="margin-bottom:8px">Everything is stored in this browser on this device (localStorage) — unless you sign in under Cloud sync above, which also keeps a copy in your Supabase account. Export regularly as an extra backup.</div><div class="row"><button onclick="exportData()">Export JSON</button><input type="file" accept=".json,application/json" onchange="loadFile(this)">${cb('imp','importData()','Import (replaces all)')}</div><textarea id="bk" placeholder="Export fills this box (copy it somewhere safe). To restore, paste JSON here or choose a file, then Import." style="width:100%"></textarea><div id="bkm" class="mut"></div></div>`}
 function exportData(){const t=$('#bk');t.value=JSON.stringify(db,null,1);t.select();let m='Select all and copy this text to back up.';try{navigator.clipboard.writeText(t.value).then(()=>{$('#bkm').textContent='Copied to clipboard.'},()=>{})}catch(e){}$('#bkm').textContent=m}
 function loadFile(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#bk').value=r.result};r.readAsText(f)}
 function importData(){try{const d=JSON.parse($('#bk').value);if(!Array.isArray(d.puzzles)||!Array.isArray(d.sets)||!Array.isArray(d.rounds))throw 0;db=Object.assign({puzzles:[],sets:[],rounds:[],active:null,seeded:1},d);if(db.active)db.active.paused=true;T=null;save();render()}catch(e){$('#bkm').textContent='Invalid backup data.'}}
@@ -241,7 +244,7 @@ const slow=Object.entries(R.res).sort((a,b)=>b[1].t-a[1].t).slice(0,3).map(([id,
 return`<h1>Round ${R.n} complete <span class="mut" style="font-size:14px">${esc(s?.name)}</span></h1><div class="grid st">${[['Total time',fmt(R.total)],['Solved',`${R.solved}/${R.count}`],['Mistakes',R.mistakes],['Avg / puzzle',fmt(R.avg)],['Accuracy',pct(R.clean/R.count)]].map(([k,v])=>`<div class="card"><span class="mut">${k}</span><b>${v}</b></div>`).join('')}</div>
 <div class="card">${p?`<div>Vs round ${p.n}: time ${dl((R.total-p.total)/p.total*100)} (${fmt(p.total)} → ${fmt(R.total)})</div><div>Mistakes ${p.mistakes} → ${R.mistakes} · Accuracy ${pct(p.clean/p.count)} → ${pct(R.clean/R.count)}</div>`:'First round — this is your baseline.'}${R.total<=bt&&p?'<div class="ok"><b>New best time!</b></div>':''}<div class="mut">Slowest: ${slow}</div></div>
 <div class="row">${s?`<button class="pri" onclick="startRound('${s.id}')">Start round ${R.n+1}</button>`:''}<button onclick="hs='${R.setId}';go('hist')">History</button><button onclick="go('dash')">Dashboard</button></div>`}
-setInterval(()=>{const now=Date.now(),a=act();if(view=='train'&&a&&T&&T.state=='play'&&!a.paused){a.res[T.pid].t+=now-last;const e=$('#tm');if(e){e.textContent=fmt(a.res[T.pid].t);$('#tt').textContent=fmt(sumT())}if(++tk%5==0)save()}last=now},200);
+setInterval(()=>{const now=Date.now(),a=act();if(view=='train'&&a&&T&&T.state=='play'&&!a.paused){a.res[T.pid].t+=now-last;const e=$('#tm');if(e){e.textContent=fmt(a.res[T.pid].t);$('#tt').textContent=fmt(sumT())}if(++tk%5==0)store()}last=now},200);
 document.addEventListener('visibilitychange',()=>{const a=act();if(document.hidden&&a&&!a.paused){a.paused=true;save()}else if(!document.hidden&&view=='train')render()});
 // ---------- history ----------
 function chart(rs){const W=640,H=200,p=34,ys=rs.map(r=>r.total/1000),mx=Math.max(...ys),mn=Math.min(...ys),x=i=>p+(rs.length>1?i*(W-2*p)/(rs.length-1):(W-2*p)/2),y=v=>H-p-(v-mn)/((mx-mn)||1)*(H-2*p);
@@ -249,5 +252,46 @@ return`<div class="card wrap"><svg viewBox="0 0 ${W} ${H}" style="width:100%;min
 ${ys.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="var(--ac)"/><text x="${x(i)}" y="${H-p+16}" text-anchor="middle" font-size="11" fill="var(--mu)">${rs[i].n}</text><text x="${x(i)}" y="${y(v)-9}" text-anchor="middle" font-size="11" fill="var(--tx)">${fmt(v*1000)}</text>`).join('')}<text x="${W/2}" y="${H-4}" text-anchor="middle" font-size="11" fill="var(--mu)">Round (completion time)</text></svg></div>`}
 function hist(){hs=db.sets.some(s=>s.id==hs)?hs:db.sets[0]?.id;const rs=roundsOf(hs);
 return`<h1>Training History</h1><select onchange="hs=this.value;render()">${db.sets.map(s=>`<option value="${s.id}" ${s.id==hs?'selected':''}>${esc(s.name)}</option>`).join('')}</select><div style="height:12px"></div>`+(rs.length?chart(rs)+`<div class="card wrap"><table><tr><th>Round</th><th>Date</th><th>Time</th><th>Accuracy</th><th>Mistakes</th><th>Hints</th><th>vs previous</th><th>vs round 1</th></tr>${[...rs].reverse().map(r=>{const i=rs.indexOf(r),pv=rs[i-1];return`<tr><td>${r.n}</td><td class="mut">${new Date(r.date).toLocaleDateString()}</td><td>${fmt(r.total)}</td><td>${pct(r.clean/r.count)}</td><td>${r.mistakes}</td><td>${r.hints}</td><td>${pv?dl((r.total-pv.total)/pv.total*100):'—'}</td><td>${i?dl((r.total-rs[0].total)/rs[0].total*100):'—'}</td></tr>`}).join('')}</table></div>`:'<p class="mut">No completed rounds for this set yet.</p>')}
-const views={dash,sets:setsV,lib,create:createV,hist,train:trainV,sum:sumV};render();
+// ---------- cloud sync (Supabase) ----------
+const W_=window.WP_CONFIG||{},ph=v=>!v||/YOUR-/.test(v),SB_URL=ph(W_.url)?'':W_.url.trim().replace(/\/+$/,''),SB_KEY=ph(W_.key)?'':W_.key.trim();  // from config.js
+let cfg={url:SB_URL,key:SB_KEY},meta={last:0,uid:''};
+try{const c=JSON.parse(localStorage.getItem('woodpecker.sb'));if(c&&c.url&&!SB_URL)cfg=c;const m=JSON.parse(localStorage.getItem('woodpecker.meta'));if(m)meta=m}catch(e){}
+const saveMeta=()=>{try{localStorage.setItem('woodpecker.meta',JSON.stringify(meta))}catch(e){}};
+const cloudLbl=()=>!cfg.url?'':!sb?'☁ offline':!user?'☁ signed out':'☁ '+(cs.m||'ready');
+function setC(m,e){cs.m=m;cs.e=!!e;const a=$('#cl'),b=$('#cm');if(a)a.textContent=cloudLbl();if(b){b.textContent=m;b.className=e?'bad':'mut'}}
+function sbInit(){if(!cfg.url||!cfg.key)return;if(!window.supabase){setC('Could not load Supabase library',1);return}
+try{sb=supabase.createClient(cfg.url,cfg.key);sb.auth.onAuthStateChange((ev,ses)=>{const was=user&&user.id;user=ses?ses.user:null;const now=user&&user.id;
+if(now&&now!==was)setTimeout(pull,0);if(!user)setC('');if(now!==was&&view=='dash')render()})}catch(e){sb=null;setC('Invalid Supabase settings',1)}}
+function sched(){if(!sb||!user||pt)return;pt=setTimeout(()=>{pt=null;push()},4000)}
+async function push(){if(!sb||!user)return;if(syncing){sched();return}syncing=true;setC('Syncing…');const snap=db.mtime;
+try{const{error}=await sb.from('user_data').upsert({user_id:user.id,data:db,updated_at:new Date().toISOString()});if(error)throw error;meta.last=snap;meta.uid=user.id;saveMeta();setC('Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))}catch(e){setC('Sync error: '+(e.message||e),1)}
+syncing=false;if(db.mtime!==meta.last&&!cs.e)sched()}
+const pristine=()=>!db.rounds.length&&db.puzzles.every(p=>/^s[123]$/.test(p.id))&&db.sets.every(s=>s.id=='set1');
+function adopt(r){db=Object.assign({puzzles:[],sets:[],rounds:[],active:null,seeded:1},r);if(db.active)db.active.paused=true;T=null;if(view=='train'||view=='sum')view='dash';store();meta.last=db.mtime;meta.uid=user.id;saveMeta();setC('Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));render()}
+function mergeDb(a,b){const m=(x,y)=>{const o=new Map();[...x,...y].forEach(i=>o.has(i.id)||o.set(i.id,i));return[...o.values()]};
+const sets=m(a.sets,b.sets).map(q=>{const o=a.sets.find(x=>x.id==q.id),w=b.sets.find(x=>x.id==q.id);return{...q,ids:[...new Set([...(o?o.ids:[]),...(w?w.ids:[])])]}});
+const rounds=m(a.rounds,b.rounds);sets.forEach(q=>rounds.filter(r=>r.setId==q.id).sort((x,y)=>x.date-y.date).forEach((r,i)=>r.n=i+1));
+return{puzzles:m(a.puzzles,b.puzzles),sets,rounds,active:a.active||b.active,seeded:1,mtime:Date.now()}}
+async function merge(r){db=mergeDb(db,r);if(db.active)db.active.paused=true;T=null;if(view=='train'||view=='sum')view='dash';store();await push();render()}
+async function pull(){if(!sb||!user||syncing)return;setC('Syncing…');
+try{const{data:row,error}=await sb.from('user_data').select('data').eq('user_id',user.id).maybeSingle();if(error)throw error;const r=row&&row.data;
+if(!r){await push();return}
+if(meta.uid&&meta.uid!==user.id)return adopt(r);
+if(!meta.uid)return pristine()?adopt(r):await merge(r);
+const dirty=db.mtime!==meta.last,changed=r.mtime!==meta.last;
+if(changed&&!dirty)adopt(r);else if(changed&&dirty)await merge(r);else if(dirty)await push();else setC('Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))}
+catch(e){setC('Sync error: '+(e.message||e),1)}}
+const syncNow=()=>pull();
+async function auth(k){const em=$('#em').value.trim(),pw=$('#pw').value,m=$('#am');if(!em||pw.length<6){m.textContent='Enter your email and a password (6+ characters).';return}m.textContent='Please wait…';
+try{const r=k=='up'?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw});if(r.error)m.textContent=r.error.message;else if(k=='up'&&!r.data.session)m.textContent='Account created. Check your email to confirm it, then sign in.'}catch(e){m.textContent=String(e.message||e)}}
+async function sbOut(){await sb.auth.signOut()}
+function sbSave(){cfg={url:$('#sbu').value.trim().replace(/\/+$/,''),key:$('#sbk').value.trim()};if(!cfg.url||!cfg.key)return;try{localStorage.setItem('woodpecker.sb',JSON.stringify(cfg))}catch(e){}sbInit();render()}
+function sbReset(){try{localStorage.removeItem('woodpecker.sb')}catch(e){}cfg={url:SB_URL,key:SB_KEY};sb=null;user=null;render()}
+function cloudCard(){const h='<h2>Cloud sync</h2><div class="card">';
+if(!cfg.url||!cfg.key)return h+`<div class="mut">Sync across devices with a free Supabase project (see SUPABASE_SETUP.md). Paste your project URL and anon (public) key:</div><div class="row"><input id="sbu" placeholder="https://xxxx.supabase.co" style="flex:2"><input id="sbk" placeholder="anon / publishable key" style="flex:3"><button class="pri" onclick="sbSave()">Save</button></div></div>`;
+if(!sb)return h+`<div class="bad">${esc(cs.m||'Supabase unavailable (check your connection and settings).')}</div><div class="row"><button onclick="sbReset()">Change project</button></div></div>`;
+if(!user)return h+`<div class="row"><input id="em" type="email" placeholder="Email" autocomplete="email"><input id="pw" type="password" placeholder="Password (6+ chars)" autocomplete="current-password"></div><div class="row"><button class="pri" onclick="auth('in')">Sign in</button><button onclick="auth('up')">Create account</button>${SB_URL?'':'<button class="lk" onclick="sbReset()">change project</button>'}</div><div id="am" class="mut"></div></div>`;
+return h+`<div class="row"><b>☁ ${esc(user.email)}</b><span class="sp"></span><span id="cm" class="${cs.e?'bad':'mut'}">${esc(cs.m)}</span></div><div class="row"><button class="pri" onclick="syncNow()">Sync now</button><button onclick="sbOut()">Sign out</button></div><div class="mut">Changes sync automatically. Your data also stays on this device as an offline copy.</div></div>`}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pt){clearTimeout(pt);pt=null;push()}}else if(view!='train'&&view!='create')pull()});
+const views={dash,sets:setsV,lib,create:createV,hist,train:trainV,sum:sumV};render();sbInit();
 </script></body></html>
