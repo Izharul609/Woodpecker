@@ -132,7 +132,7 @@ function importData(){try{const d=JSON.parse($('#bk').value);if(!Array.isArray(d
 // ---------- sets ----------
 function setsRO(){return'<h1>Puzzle Sets</h1>'+(db.sets.map(s=>`<div class="card row"><h2 style="margin:0">${esc(s.name)}</h2><span class="mut">${s.ids.length} puzzles · ${roundsOf(s.id).length} rounds</span><span class="sp"></span>${startBtn(s)}</div>`).join('')||'<p class="mut">No sets yet — the owner has not published any.</p>')}
 function setsV(){if(!canEdit())return setsRO();return`<h1>Puzzle Sets</h1><div class="row"><input id="ns" placeholder="New set name"><button class="pri" onclick="addSet()">Create set</button></div>`+db.sets.map(s=>{const inn=s.ids.map(pz).filter(Boolean),rest=db.puzzles.filter(p=>!s.ids.includes(p.id));
-return`<div class="card"><div class="row">${ren==s.id?`<input id="rn" value="${esc(s.name)}"><button onclick="renSet('${s.id}')">Save</button>`:`<h2 style="margin:0">${esc(s.name)}</h2><span class="mut">${inn.length} puzzles · ${roundsOf(s.id).length} rounds</span>`}<span class="sp"></span>${startBtn(s)}<button onclick="ren='${s.id}';render()">Rename</button>${cb('s'+s.id,`delSet('${s.id}')`)}</div>
+return`<div class="card"><div class="row">${ren==s.id?`<input id="rn" value="${esc(s.name)}"><button onclick="renSet('${s.id}')">Save</button>`:`<h2 style="margin:0">${esc(s.name)}</h2><span class="mut">${inn.length} puzzles · ${roundsOf(s.id).length} rounds</span>`}<span class="sp"></span>${startBtn(s)}<button onclick="newPuzIn('${s.id}')">+ New puzzle</button><button onclick="ren='${s.id}';render()">Rename</button>${cb('s'+s.id,`delSet('${s.id}')`)}</div>
 <ol>${inn.map(p=>`<li>${esc(p.title)} <button class="lk" onclick="rmFrom('${s.id}','${p.id}')">remove</button></li>`).join('')}</ol>
 <div class="row"><select id="ad${s.id}"><option value="">Add puzzle…</option>${rest.map(p=>`<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select><button onclick="addTo('${s.id}',$('#ad${s.id}').value)">Add</button></div></div>`}).join('')}
 function addSet(){const n=$('#ns').value.trim();if(!n)return;db.sets.push({id:uid(),name:n,ids:[]});save();render()}
@@ -141,14 +141,24 @@ function delSet(id){db.sets=db.sets.filter(s=>s.id!=id);db.rounds=db.rounds.filt
 function addTo(sid,pid){if(!pid)return;const s=setOf(sid);if(!s.ids.includes(pid))s.ids.push(pid);save();render()}
 function rmFrom(sid,pid){const s=setOf(sid);s.ids=s.ids.filter(x=>x!=pid);save();render()}
 // ---------- library ----------
-function libRO(){return'<h1>Puzzle Library</h1>'+(db.puzzles.map(p=>`<div class="card row" style="align-items:flex-start;flex-wrap:nowrap"><div class="mini">${bdHTML(p.fen,{flip:p.fen.split(' ')[1]=='b'})}</div><div><b>${esc(p.title)}</b> <span class="mut">· ${p.fen.split(' ')[1]=='w'?'White':'Black'} to move</span><div class="mut">Sets: ${db.sets.filter(s=>s.ids.includes(p.id)).map(q=>esc(q.name)).join(', ')||'none'}</div></div></div>`).join('')||'<p class="mut">No puzzles yet.</p>')}
-function lib(){if(!canEdit())return libRO();return`<h1>Puzzle Library <span class="mut" style="font-size:14px">${db.puzzles.length} puzzles</span></h1>`+(db.puzzles.map(p=>{const ins=db.sets.filter(s=>s.ids.includes(p.id));
-return`<div class="card row" style="align-items:flex-start;flex-wrap:nowrap"><div class="mini">${bdHTML(p.fen,{flip:p.fen.split(' ')[1]=='b'})}</div><div style="flex:1;min-width:0"><b>${esc(p.title)}</b> <span class="mut">· ${p.fen.split(' ')[1]=='w'?'White':'Black'} to move</span><div>Solution: <code>${esc(p.solution.join(' '))}</code></div>${p.notes?`<div class="mut">${esc(p.notes)}</div>`:''}<div class="mut" style="word-break:break-all;font-size:12px">${esc(p.fen)}</div><div class="mut">Sets: ${ins.map(s=>esc(s.name)).join(', ')||'none'}</div>
-<div class="row"><button onclick="edit('${p.id}')">Edit</button>${cb('p'+p.id,`delPuz('${p.id}')`)}<select onchange="addTo(this.value,'${p.id}')"><option value="">Add to set…</option>${db.sets.filter(s=>!s.ids.includes(p.id)).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div></div></div>`}).join('')||'<p class="mut">No puzzles yet.</p>')}
+let lf='all',lastSet='';
+const defSet=()=>db.sets.some(q=>q.id==lastSet)?lastSet:(db.sets[0]?db.sets[0].id:'');
+function newPuzIn(id){newE();E.setId=id;go('create')}
+function target(){let sid=E.setId;const ni=$('#nset'),nn=ni?ni.value.trim():'';if(nn){const st={id:uid(),name:nn,ids:[]};db.sets.push(st);sid=E.setId=st.id;const sel=$('#tset');if(sel)sel.add(new Option('Add to: '+nn,sid,true,true));ni.value=''}return sid}
+const miniP=p=>`<div class="mini">${bdHTML(p.fen,{flip:p.fen.split(' ')[1]=='b'})}</div>`,side=p=>p.fen.split(' ')[1]=='w'?'White':'Black';
+function libRO(){return'<h1>Puzzle Library</h1>'+(db.sets.map(q=>{const ps=q.ids.map(pz).filter(Boolean);return`<h2>${esc(q.name)} <span class="mut">· ${ps.length}</span></h2>`+ps.map(p=>`<div class="card row" style="align-items:flex-start;flex-wrap:nowrap">${miniP(p)}<div><b>${esc(p.title)}</b> <span class="mut">· ${side(p)} to move</span></div></div>`).join('')}).join('')||'<p class="mut">No puzzles yet.</p>')}
+function pcard(p,sid){const ins=db.sets.filter(q=>q.ids.includes(p.id));
+return`<div class="card row" style="align-items:flex-start;flex-wrap:nowrap">${miniP(p)}<div style="flex:1;min-width:0"><b>${esc(p.title)}</b> <span class="mut">· ${side(p)} to move</span><div>Solution: <code>${esc(p.solution.join(' '))}</code></div>${p.notes?`<div class="mut">${esc(p.notes)}</div>`:''}<div class="mut">Sets: ${ins.map(q=>esc(q.name)).join(', ')||'none'}</div>
+<div class="row"><button onclick="edit('${p.id}')">Edit</button>${sid?`<button onclick="rmFrom('${sid}','${p.id}')">Remove from this set</button>`:''}${cb('p'+sid+p.id,`delPuz('${p.id}')`)}<select onchange="addTo(this.value,'${p.id}')"><option value="">Add to set…</option>${db.sets.filter(q=>!q.ids.includes(p.id)).map(q=>`<option value="${q.id}">${esc(q.name)}</option>`).join('')}</select></div></div></div>`}
+function lib(){if(!canEdit())return libRO();
+const un=db.puzzles.filter(p=>!db.sets.some(q=>q.ids.includes(p.id))),gs=db.sets.map(q=>({k:q.id,id:q.id,name:q.name,ps:q.ids.map(pz).filter(Boolean)}));if(un.length)gs.push({k:'none',id:'',name:'Unassigned',ps:un});
+if(lf!='all'&&!gs.some(g=>g.k==lf))lf='all';
+const chip=(k,l,n)=>`<button class="${lf==k?'pri':''}" onclick="lf='${k}';render()">${esc(l)} (${n})</button>`;
+return`<h1>Puzzle Library <span class="mut" style="font-size:14px">${db.puzzles.length} puzzles</span></h1><div class="row">${chip('all','All',db.puzzles.length)}${gs.map(g=>chip(g.k,g.name,g.ps.length)).join('')}</div>`+(gs.filter(g=>lf=='all'||g.k==lf).map(g=>`<h2>${esc(g.name)} <span class="mut">· ${g.ps.length}</span> ${g.id?`<button class="lk" onclick="newPuzIn('${g.id}')">+ new puzzle</button>`:''}</h2>${g.ps.map(p=>pcard(p,g.id)).join('')||'<p class="mut">No puzzles in this set yet.</p>'}`).join('')||'<p class="mut">No puzzles yet — create a set first, then add puzzles to it.</p>')}
 function delPuz(id){db.puzzles=db.puzzles.filter(p=>p.id!=id);db.sets.forEach(s=>s.ids=s.ids.filter(x=>x!=id));save();render()}
 // ---------- editor ----------
 const getSq=q=>E.gr[8-q[1]]['abcdefgh'.indexOf(q[0])],setSq=(q,v)=>{E.gr[8-q[1]]['abcdefgh'.indexOf(q[0])]=v},mvP=(a,b)=>{const p=getSq(a);setSq(a,'');setSq(b,p)};
-function newE(){E={id:null,title:'',notes:'',fen:START,gr:grid(START),turn:'w',cas:'KQkq',sol:'',tool:'m',flip:false,rec:null,ar:[],sel:null,setId:''}}
+function newE(){E={id:null,title:'',notes:'',fen:START,gr:grid(START),turn:'w',cas:'KQkq',sol:'',tool:'m',flip:false,rec:null,ar:[],sel:null,setId:defSet()}}
 function edit(id){const p=pz(id),f=p.fen.split(' ');E={id,title:p.title,notes:p.notes||'',fen:p.fen,gr:grid(p.fen),turn:f[1],cas:f[2]=='-'?'':f[2],sol:p.solution.join(' '),tool:'m',flip:f[1]=='b',rec:null,ar:[],sel:null,setId:''};go('create')}
 const sanCas=(g,c)=>[['K',7,4,7,7,'K','R'],['Q',7,4,7,0,'K','R'],['k',0,4,0,7,'k','r'],['q',0,4,0,0,'k','r']].filter(([ch,r,f,rr,rf,kk,rk])=>(c||'').includes(ch)&&g[r][f]==kk&&g[rr][rf]==rk).map(x=>x[0]).join('');
 function sync(){E.fen=toFen(E.gr,E.turn,sanCas(E.gr,E.cas));$('#fen').value=E.fen;drawEd()}
@@ -166,18 +176,18 @@ function createV(){return`<h1>${E.id?'Edit':'Create'} puzzle</h1><div class="tr"
 <label>Solution (SAN like Qh5+ Kg8 Qxf7#, or e2e4 — both sides)<textarea id="sol" oninput="E.sol=this.value;status()">${esc(E.sol)}</textarea></label>
 <div class="row"><button onclick="startRec()">● Record solution on board</button><button onclick="E.sol='';$('#sol').value='';E.rec=null;drawEd()">Clear solution</button></div><div id="st" style="margin:6px 0"></div>
 <label>Notes<textarea oninput="E.notes=this.value">${esc(E.notes)}</textarea></label>
-<div class="row"><select id="tset" onchange="E.setId=this.value"><option value="">Don't add to a set</option>${db.sets.map(s=>`<option value="${s.id}" ${E.setId==s.id?'selected':''}>Add to: ${esc(s.name)}</option>`).join('')}</select><input id="nset" placeholder="or new set name" style="flex:1"></div>
+<div class="row"><select id="tset" onchange="E.setId=this.value"><option value="">Choose a set…</option>${db.sets.map(s=>`<option value="${s.id}" ${E.setId==s.id?'selected':''}>Add to: ${esc(s.name)}</option>`).join('')}</select><input id="nset" placeholder="or new set name" style="flex:1"></div>
 <div id="err" class="bad"></div><div class="row"><button class="pri" onclick="savePuz()">Save puzzle</button><button onclick="savePuz(1)">Save &amp; add another</button><button onclick="newE();render()">Clear form</button></div></div></div>
 <div class="card" style="margin-top:14px"><b>Bulk import</b><div class="mut">One puzzle per line: <code>FEN ; solution ; title (optional)</code>. Goes into the set chosen above.</div><textarea id="bulk" style="width:100%" placeholder="6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1 ; Ra8# ; Back rank"></textarea><div class="row"><button onclick="bulk()">Import lines</button></div><div id="bst"></div></div>
 <div class="card"><b>Import from PGN</b><div class="mut">Paste PGN or choose a .pgn file. Each game becomes a puzzle: the <code>[FEN]</code> header is the start position (standard start if missing) and the main line is the solution. Variations and comments are ignored. Goes into the set chosen above.</div><input type="file" accept=".pgn,.txt" onchange="pgnFile(this)"><textarea id="pgn" style="width:100%" placeholder='[FEN "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"]&#10;&#10;1. Ra8# 1-0'></textarea><div class="row"><button onclick="pgnImport()">Import PGN</button></div><div id="pst"></div></div>`}
 function pgnFile(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#pgn').value=r.result};r.readAsText(f)}
-function pgnImport(){const sid=E.setId,gs=$('#pgn').value.replace(/\r/g,'').split(/\n\s*\n(?=\s*\[)/).map(g=>g.trim()).filter(Boolean),er=[];let ok=0;
+function pgnImport(){const sid=target();if(!sid){$('#pst').innerHTML='<div class="bad">Choose a set (or type a new set name) first.</div>';return}const gs=$('#pgn').value.replace(/\r/g,'').split(/\n\s*\n(?=\s*\[)/).map(g=>g.trim()).filter(Boolean),er=[];let ok=0;
 gs.forEach((g,i)=>{const h={};g.replace(/\[(\w+)\s+"([^"]*)"\]/g,(m,k,v)=>{h[k]=v;return''});let mt=g.replace(/\[\w+\s+"[^"]*"\]/g,' ');
 const cm=((mt.match(/\{([^}]*)\}/)||[])[1]||'').replace(/\[%[^\]]*\]/g,'').trim().slice(0,300);
 mt=mt.replace(/\{[^}]*\}/g,' ').replace(/;[^\n]*/g,' ');let n;do{n=mt;mt=mt.replace(/\([^()]*\)/g,' ')}while(n!=mt);mt=mt.replace(/\$\d+/g,' ');
 const f=h.FEN||START;if(!V(f))return er.push(`Game ${i+1}: invalid FEN`);const r=parseSol(f,mt);if(r.err)return er.push(`Game ${i+1}: ${r.err}`);
 const t=h.Title||(h.Event&&h.Event!='?'?h.Event:(h.White&&h.White!='?'?h.White+' – '+h.Black:'')),q={id:uid(),title:t||'Puzzle '+(db.puzzles.length+1),fen:f,solution:r.san,notes:cm};db.puzzles.push(q);if(sid&&setOf(sid))setOf(sid).ids.push(q.id);ok++});
-save();$('#pst').innerHTML=`<span class="ok">Imported ${ok} puzzle${ok==1?'':'s'}.</span>`+er.map(x=>`<div class="bad">${esc(x)}</div>`).join('')}
+lastSet=sid;save();$('#pst').innerHTML=`<span class="ok">Imported ${ok} puzzle${ok==1?'':'s'}.</span>`+er.map(x=>`<div class="bad">${esc(x)}</div>`).join('')}
 
 function drawEd(){const el=$('#edb');if(!el)return;shp=E;rd=drawEd;let h;
 if(E.rec){const R=E.rec,g=R.g;
@@ -196,15 +206,15 @@ el.innerHTML=h;status()}
 function startRec(){sync();if(!V(E.fen)){$('#err').className='bad';$('#err').textContent='Fix the position first.';return}$('#err').textContent='';const g=new Chess(E.fen);E.rec={g,P:{g,sel:null,tg:[]},last:null};E.sol='';$('#sol').value='';drawEd()}
 function recMove(from,to,pr){const m=E.rec.g.move({from,to,promotion:pr||'q'});E.rec.last=[from,to];E.rec.P.sel=null;E.rec.P.tg=[];E.sol=(E.sol+' '+m.san).trim();$('#sol').value=E.sol;drawEd()}
 function recUndo(){E.rec.g.undo();E.rec.last=null;E.rec.P.sel=null;E.rec.P.tg=[];E.sol=E.sol.split(' ').slice(0,-1).join(' ');$('#sol').value=E.sol;drawEd()}
-function savePuz(again){const er=m=>{$('#err').className='bad';$('#err').textContent=m};sync();if(!V(E.fen))return er('Invalid position.');const r=parseSol(E.fen,E.sol);if(r.err)return er(r.err);
+function savePuz(again){const er=m=>{$('#err').className='bad';$('#err').textContent=m};sync();if(!V(E.fen))return er('Invalid position.');const r=parseSol(E.fen,E.sol);if(r.err)return er(r.err);if(!E.id&&!E.setId&&!$('#nset').value.trim())return er('Choose a set (or type a new set name) for this puzzle.');
 const p={id:E.id||uid(),title:E.title.trim()||'Puzzle '+(db.puzzles.length+1),fen:E.fen,solution:r.san,notes:E.notes},i=db.puzzles.findIndex(x=>x.id==p.id);i<0?db.puzzles.push(p):db.puzzles[i]=p;
-let sid=E.setId;const nn=$('#nset').value.trim();if(nn){const st={id:uid(),name:nn,ids:[]};db.sets.push(st);sid=st.id}
-if(sid){const st=setOf(sid);if(st&&!st.ids.includes(p.id))st.ids.push(p.id)}save();
-if(again){newE();E.setId=sid;render();$('#err').className='ok';$('#err').textContent='Saved "'+p.title+'". Add the next one.'}else{E=null;go('lib')}}
-function bulk(){const sid=E.setId,ls=$('#bulk').value.split('\n').map(l=>l.trim()).filter(Boolean),er=[];let ok=0;
+const sid=target();
+if(sid){const st=setOf(sid);if(st&&!st.ids.includes(p.id))st.ids.push(p.id)}if(sid)lastSet=sid;save();
+if(again){newE();E.setId=sid;render();$('#err').className='ok';$('#err').textContent='Saved "'+p.title+'". Add the next one.'}else{E=null;if(sid)lf=sid;go('lib')}}
+function bulk(){const sid=target();if(!sid){$('#bst').innerHTML='<div class="bad">Choose a set (or type a new set name) first.</div>';return}const ls=$('#bulk').value.split('\n').map(l=>l.trim()).filter(Boolean),er=[];let ok=0;
 ls.forEach((l,i)=>{const[f0,s0,t0]=l.split(/\s*[;|]\s*/);let f=(f0||'').trim();if(/^\S+$/.test(f))f+=' w - - 0 1';if(!V(f))return er.push(`Line ${i+1}: invalid FEN`);const r=parseSol(f,s0||'');if(r.err)return er.push(`Line ${i+1}: ${r.err}`);
 const p={id:uid(),title:(t0||'').trim()||'Puzzle '+(db.puzzles.length+1),fen:f,solution:r.san,notes:''};db.puzzles.push(p);if(sid&&setOf(sid))setOf(sid).ids.push(p.id);ok++});
-save();$('#bst').innerHTML=`<span class="ok">Imported ${ok} puzzle${ok==1?'':'s'}.</span>`+er.map(x=>`<div class="bad">${esc(x)}</div>`).join('')}
+lastSet=sid;save();$('#bst').innerHTML=`<span class="ok">Imported ${ok} puzzle${ok==1?'':'s'}.</span>`+er.map(x=>`<div class="bad">${esc(x)}</div>`).join('')}
 // ---------- training ----------
 const sumT=()=>Object.values(act().res).reduce((a,r)=>a+r.t,0);
 function startRound(id){db.active={setId:id,order:[...setOf(id).ids],idx:0,res:{},paused:false};save();resume()}
