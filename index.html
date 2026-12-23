@@ -57,7 +57,7 @@ button .pc{position:static;width:36px;height:36px;cursor:pointer}
 const $=s=>document.querySelector(s),K='woodpecker.v1',START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let db={puzzles:[],sets:[],rounds:[],active:null,seeded:0};
 try{const s=localStorage.getItem(K);if(s)db=Object.assign(db,JSON.parse(s))}catch(e){}
-const store=()=>{try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}},save=()=>{db.mtime=Date.now();store();sched()};
+const hsh=q=>{let h=5381;for(let i=0;i<q.length;i++)h=(h*33^q.charCodeAt(i))>>>0;return h},store=()=>{try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}},save=()=>{db.mtime=Date.now();const h=hsh(JSON.stringify([db.puzzles,db.sets]));if(h!==db.lh){db.lh=h;db.lmtime=db.mtime}store();sched()};
 let sb=null,user=null,pt=null,syncing=false,cs={m:'',e:0};
 const uid=()=>Math.random().toString(36).slice(2,9),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=ms=>{const t=Math.round(ms/100),m=Math.floor(t/600),s=(t%600)/10;return m+':'+(s<10?'0':'')+s.toFixed(1)},pct=x=>Math.round(x*100)+'%';
@@ -68,8 +68,8 @@ if(!db.seeded&&!db.puzzles.length){db.seeded=1;db.puzzles=[
 {id:'s1',title:'Scholar\'s mate',fen:'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',solution:['Qxf7#'],notes:'Classic f7 weakness.'},
 {id:'s2',title:'Back-rank mate',fen:'6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1',solution:['Ra8#'],notes:''},
 {id:'s3',title:'Fool\'s mate',fen:'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2',solution:['Qh4#'],notes:''}];
-db.sets=[{id:'set1',name:'Starter set',ids:['s1','s2','s3']}];save()}
-if(db.active)db.active.paused=true;
+db.sets=[{id:'set1',name:'Starter set',ids:['s1','s2','s3']}];store()}
+if(db.active)db.active.paused=true;if(!db.lh)db.lh=hsh(JSON.stringify([db.puzzles,db.sets]));
 // ---------- assets (Lichess cburnett pieces; run scripts/download-assets.sh) ----------
 const PB='https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/',PEXT='svg',BOARD_IMG='';  // BOARD_IMG e.g. 'assets/board/brown.png'
 const pcImg=p=>`<img class="pc" src="${PB}${p==p.toUpperCase()?'w':'b'}${p.toUpperCase()}.${PEXT}" alt="${p}" draggable="false" onerror="pcFail(this,'${p}')">`;
@@ -115,8 +115,8 @@ function promo(p,w){const P=w=='t'?T.P:E.rec.P,{from,to}=P.pr;P.pr=null;w=='t'?a
 let view='dash',pend=null,hs=null,E=null,T=null,lastR=null,ren=null,last=Date.now(),tk=0;
 const cf=(k,fn)=>{if(pend===k){pend=null;fn()}else{pend=k;render();setTimeout(()=>{if(pend===k){pend=null;render()}},3000)}};
 const cb=(k,fn,l='Delete')=>`<button class="dg" onclick="cf('${k}',()=>${fn})">${pend==k?'Confirm?':l}</button>`;
-function go(v){if(v=='create'&&!E)newE();view=v;render()}
-function render(){$('#nav').innerHTML=[['dash','Dashboard'],['sets','Puzzle Sets'],['lib','Puzzle Library'],['create','Create Puzzle'],['hist','Training History']].map(([k,n])=>`<button class="${view==k||(k=='dash'&&(view=='train'||view=='sum'))?'on':''}" onclick="go('${k}')">${n}</button>`).join('');
+function go(v){if(v=='create'&&!canEdit())v='dash';if(v=='create'&&!E)newE();view=v;render()}
+function render(){if(view=='create'&&!canEdit())view='dash';$('#nav').innerHTML=[['dash','Dashboard'],['sets','Puzzle Sets'],['lib','Puzzle Library'],['create','Create Puzzle'],['hist','Training History']].filter(x=>x[0]!='create'||canEdit()).map(([k,n])=>`<button class="${view==k||(k=='dash'&&(view=='train'||view=='sum'))?'on':''}" onclick="go('${k}')">${n}</button>`).join('');
 $('#nav').innerHTML+=`<span class="sp"></span><span class="mut" id="cl" style="align-self:center;font-size:13px;cursor:pointer;padding:0 8px" onclick="go('dash')">${cloudLbl()}</span>`;onSq=onDrop=canDrag=shp=rd=null;$('#app').innerHTML=views[view]();if(view=='create')drawEd()}
 const startBtn=s=>{const a=act();if(a&&a.setId==s.id)return`<button class="pri" onclick="resume()">Resume round</button>`;if(a)return`<button disabled title="Finish or abandon the current round first">Start round</button>`;return s.ids.length?`<button class="pri" onclick="startRound('${s.id}')">Start round ${roundsOf(s.id).length+1}</button>`:'<button disabled>Empty set</button>'};
 // ---------- dashboard ----------
@@ -125,12 +125,13 @@ if(a)h+=`<div class="card ban row">Round in progress: <b>${esc(setOf(a.setId)?.n
 h+='<h2>Puzzle sets</h2><div class="grid">'+(db.sets.map(s=>{const rs=roundsOf(s.id),b=rs.length?Math.min(...rs.map(r=>r.total)):null;return`<div class="card"><b>${esc(s.name)}</b><div class="mut">${s.ids.length} puzzles · ${rs.length} rounds</div><div class="row">Best: <b>${b!=null?fmt(b):'—'}</b></div>${startBtn(s)}</div>`}).join('')||'<p class="mut">No sets yet — create one under Puzzle Sets.</p>')+'</div><h2>Recent activity</h2><div class="card wrap">';
 const rec=[...db.rounds].sort((a,b)=>b.date-a.date).slice(0,8);
 h+=rec.length?'<table>'+rec.map(r=>`<tr><td>${esc(setOf(r.setId)?.name||'(deleted)')}</td><td>Round ${r.n}</td><td>${fmt(r.total)}</td><td>${pct(r.clean/r.count)}</td><td class="mut">${new Date(r.date).toLocaleDateString()}</td></tr>`).join('')+'</table>':'<span class="mut">No rounds completed yet.</span>';
-return h+`</div>${cloudCard()}<h2>Backup &amp; storage</h2><div class="card"><div class="mut" style="margin-bottom:8px">Everything is stored in this browser on this device (localStorage) — unless you sign in under Cloud sync above, which also keeps a copy in your Supabase account. Export regularly as an extra backup.</div><div class="row"><button onclick="exportData()">Export JSON</button><input type="file" accept=".json,application/json" onchange="loadFile(this)">${cb('imp','importData()','Import (replaces all)')}</div><textarea id="bk" placeholder="Export fills this box (copy it somewhere safe). To restore, paste JSON here or choose a file, then Import." style="width:100%"></textarea><div id="bkm" class="mut"></div></div>`}
+return h+`</div>${cloudCard()}${!canEdit()?'':`<h2>Backup &amp; storage</h2><div class="card"><div class="mut" style="margin-bottom:8px">Everything is stored in this browser on this device (localStorage) — and your training history syncs to your account when signed in. Puzzles and sets are published to everyone from here — only you (the admin) can edit them. Export regularly as an extra backup.</div><div class="row"><button onclick="exportData()">Export JSON</button><input type="file" accept=".json,application/json" onchange="loadFile(this)">${cb('imp','importData()','Import (replaces all)')}</div><textarea id="bk" placeholder="Export fills this box (copy it somewhere safe). To restore, paste JSON here or choose a file, then Import." style="width:100%"></textarea><div id="bkm" class="mut"></div></div>`}`}
 function exportData(){const t=$('#bk');t.value=JSON.stringify(db,null,1);t.select();let m='Select all and copy this text to back up.';try{navigator.clipboard.writeText(t.value).then(()=>{$('#bkm').textContent='Copied to clipboard.'},()=>{})}catch(e){}$('#bkm').textContent=m}
 function loadFile(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#bk').value=r.result};r.readAsText(f)}
 function importData(){try{const d=JSON.parse($('#bk').value);if(!Array.isArray(d.puzzles)||!Array.isArray(d.sets)||!Array.isArray(d.rounds))throw 0;db=Object.assign({puzzles:[],sets:[],rounds:[],active:null,seeded:1},d);if(db.active)db.active.paused=true;T=null;save();render()}catch(e){$('#bkm').textContent='Invalid backup data.'}}
 // ---------- sets ----------
-function setsV(){return`<h1>Puzzle Sets</h1><div class="row"><input id="ns" placeholder="New set name"><button class="pri" onclick="addSet()">Create set</button></div>`+db.sets.map(s=>{const inn=s.ids.map(pz).filter(Boolean),rest=db.puzzles.filter(p=>!s.ids.includes(p.id));
+function setsRO(){return'<h1>Puzzle Sets</h1>'+(db.sets.map(s=>`<div class="card row"><h2 style="margin:0">${esc(s.name)}</h2><span class="mut">${s.ids.length} puzzles · ${roundsOf(s.id).length} rounds</span><span class="sp"></span>${startBtn(s)}</div>`).join('')||'<p class="mut">No sets yet — the owner has not published any.</p>')}
+function setsV(){if(!canEdit())return setsRO();return`<h1>Puzzle Sets</h1><div class="row"><input id="ns" placeholder="New set name"><button class="pri" onclick="addSet()">Create set</button></div>`+db.sets.map(s=>{const inn=s.ids.map(pz).filter(Boolean),rest=db.puzzles.filter(p=>!s.ids.includes(p.id));
 return`<div class="card"><div class="row">${ren==s.id?`<input id="rn" value="${esc(s.name)}"><button onclick="renSet('${s.id}')">Save</button>`:`<h2 style="margin:0">${esc(s.name)}</h2><span class="mut">${inn.length} puzzles · ${roundsOf(s.id).length} rounds</span>`}<span class="sp"></span>${startBtn(s)}<button onclick="ren='${s.id}';render()">Rename</button>${cb('s'+s.id,`delSet('${s.id}')`)}</div>
 <ol>${inn.map(p=>`<li>${esc(p.title)} <button class="lk" onclick="rmFrom('${s.id}','${p.id}')">remove</button></li>`).join('')}</ol>
 <div class="row"><select id="ad${s.id}"><option value="">Add puzzle…</option>${rest.map(p=>`<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select><button onclick="addTo('${s.id}',$('#ad${s.id}').value)">Add</button></div></div>`}).join('')}
@@ -140,7 +141,8 @@ function delSet(id){db.sets=db.sets.filter(s=>s.id!=id);db.rounds=db.rounds.filt
 function addTo(sid,pid){if(!pid)return;const s=setOf(sid);if(!s.ids.includes(pid))s.ids.push(pid);save();render()}
 function rmFrom(sid,pid){const s=setOf(sid);s.ids=s.ids.filter(x=>x!=pid);save();render()}
 // ---------- library ----------
-function lib(){return`<h1>Puzzle Library <span class="mut" style="font-size:14px">${db.puzzles.length} puzzles</span></h1>`+(db.puzzles.map(p=>{const ins=db.sets.filter(s=>s.ids.includes(p.id));
+function libRO(){return'<h1>Puzzle Library</h1>'+(db.puzzles.map(p=>`<div class="card row" style="align-items:flex-start;flex-wrap:nowrap"><div class="mini">${bdHTML(p.fen,{flip:p.fen.split(' ')[1]=='b'})}</div><div><b>${esc(p.title)}</b> <span class="mut">· ${p.fen.split(' ')[1]=='w'?'White':'Black'} to move</span><div class="mut">Sets: ${db.sets.filter(s=>s.ids.includes(p.id)).map(q=>esc(q.name)).join(', ')||'none'}</div></div></div>`).join('')||'<p class="mut">No puzzles yet.</p>')}
+function lib(){if(!canEdit())return libRO();return`<h1>Puzzle Library <span class="mut" style="font-size:14px">${db.puzzles.length} puzzles</span></h1>`+(db.puzzles.map(p=>{const ins=db.sets.filter(s=>s.ids.includes(p.id));
 return`<div class="card row" style="align-items:flex-start;flex-wrap:nowrap"><div class="mini">${bdHTML(p.fen,{flip:p.fen.split(' ')[1]=='b'})}</div><div style="flex:1;min-width:0"><b>${esc(p.title)}</b> <span class="mut">· ${p.fen.split(' ')[1]=='w'?'White':'Black'} to move</span><div>Solution: <code>${esc(p.solution.join(' '))}</code></div>${p.notes?`<div class="mut">${esc(p.notes)}</div>`:''}<div class="mut" style="word-break:break-all;font-size:12px">${esc(p.fen)}</div><div class="mut">Sets: ${ins.map(s=>esc(s.name)).join(', ')||'none'}</div>
 <div class="row"><button onclick="edit('${p.id}')">Edit</button>${cb('p'+p.id,`delPuz('${p.id}')`)}<select onchange="addTo(this.value,'${p.id}')"><option value="">Add to set…</option>${db.sets.filter(s=>!s.ids.includes(p.id)).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div></div></div>`}).join('')||'<p class="mut">No puzzles yet.</p>')}
 function delPuz(id){db.puzzles=db.puzzles.filter(p=>p.id!=id);db.sets.forEach(s=>s.ids=s.ids.filter(x=>x!=id));save();render()}
@@ -254,44 +256,58 @@ function hist(){hs=db.sets.some(s=>s.id==hs)?hs:db.sets[0]?.id;const rs=roundsOf
 return`<h1>Training History</h1><select onchange="hs=this.value;render()">${db.sets.map(s=>`<option value="${s.id}" ${s.id==hs?'selected':''}>${esc(s.name)}</option>`).join('')}</select><div style="height:12px"></div>`+(rs.length?chart(rs)+`<div class="card wrap"><table><tr><th>Round</th><th>Date</th><th>Time</th><th>Accuracy</th><th>Mistakes</th><th>Hints</th><th>vs previous</th><th>vs round 1</th></tr>${[...rs].reverse().map(r=>{const i=rs.indexOf(r),pv=rs[i-1];return`<tr><td>${r.n}</td><td class="mut">${new Date(r.date).toLocaleDateString()}</td><td>${fmt(r.total)}</td><td>${pct(r.clean/r.count)}</td><td>${r.mistakes}</td><td>${r.hints}</td><td>${pv?dl((r.total-pv.total)/pv.total*100):'—'}</td><td>${i?dl((r.total-rs[0].total)/rs[0].total*100):'—'}</td></tr>`}).join('')}</table></div>`:'<p class="mut">No completed rounds for this set yet.</p>')}
 // ---------- cloud sync (Supabase) ----------
 const W_=window.WP_CONFIG||{},ph=v=>!v||/YOUR-/.test(v),SB_URL=ph(W_.url)?'':W_.url.trim().replace(/\/+$/,''),SB_KEY=ph(W_.key)?'':W_.key.trim();  // from config.js
-let cfg={url:SB_URL,key:SB_KEY},meta={last:0,uid:''};
-try{const c=JSON.parse(localStorage.getItem('woodpecker.sb'));if(c&&c.url&&!SB_URL)cfg=c;const m=JSON.parse(localStorage.getItem('woodpecker.meta'));if(m)meta=m}catch(e){}
-const saveMeta=()=>{try{localStorage.setItem('woodpecker.meta',JSON.stringify(meta))}catch(e){}};
-const cloudLbl=()=>!cfg.url?'':!sb?'☁ offline':!user?'☁ signed out':'☁ '+(cs.m||'ready');
+let cfg={url:SB_URL,key:SB_KEY},meta={last:0,uid:'',admin:false,llast:0},noFn=false;
+try{const c=JSON.parse(localStorage.getItem('woodpecker.sb'));if(c&&c.url&&!SB_URL)cfg=c;const m=JSON.parse(localStorage.getItem('woodpecker.meta'));if(m)Object.assign(meta,m)}catch(e){}
+let isAdmin=!!meta.admin&&!!cfg.url;
+const canEdit=()=>!cfg.url||isAdmin||noFn,saveMeta=()=>{try{localStorage.setItem('woodpecker.meta',JSON.stringify(meta))}catch(e){}};
+const cloudLbl=()=>!cfg.url?'':!sb?'☁ offline':!user?'☁ signed out':'☁ '+(cs.m||'ready'),tm=()=>new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 function setC(m,e){cs.m=m;cs.e=!!e;const a=$('#cl'),b=$('#cm');if(a)a.textContent=cloudLbl();if(b){b.textContent=m;b.className=e?'bad':'mut'}}
 function sbInit(){if(!cfg.url||!cfg.key)return;if(!window.supabase){setC('Could not load Supabase library',1);return}
-try{sb=supabase.createClient(cfg.url,cfg.key);sb.auth.onAuthStateChange((ev,ses)=>{const was=user&&user.id;user=ses?ses.user:null;const now=user&&user.id;
-if(now&&now!==was)setTimeout(pull,0);if(!user)setC('');if(now!==was&&view=='dash')render()})}catch(e){sb=null;setC('Invalid Supabase settings',1)}}
+try{sb=supabase.createClient(cfg.url,cfg.key);sb.auth.onAuthStateChange((ev,ses)=>{const was=user&&user.id,wa=canEdit();user=ses?ses.user:null;const now=user&&user.id;
+if(!user){isAdmin=false;meta.admin=false;saveMeta();setC('')}
+if(ev=='INITIAL_SESSION'||now!==was)setTimeout(boot,0);if((now!==was||canEdit()!==wa)&&view!='train')render()})}catch(e){sb=null;setC('Invalid Supabase settings',1)}}
+async function checkAdmin(){let a=false;if(sb&&user){const{data,error}=await sb.rpc('is_admin');if(error)noFn=/is_admin|schema cache|does not exist/i.test(error.message||'');else{noFn=false;a=data===true}}isAdmin=a;meta.admin=a;saveMeta()}
+async function boot(){const w=canEdit();await checkAdmin();await pullLib();await pull();if(canEdit()!==w&&view!='train')render()}
 function sched(){if(!sb||!user||pt)return;pt=setTimeout(()=>{pt=null;push()},4000)}
+// puzzle library (shared, admin-writable)
+async function pushLib(){if(!sb||!user||!isAdmin)return;if(!db.lmtime){db.lmtime=Date.now();store()}const snap=db.lmtime;
+const{error}=await sb.from('shared_library').upsert({id:1,data:{puzzles:db.puzzles,sets:db.sets,lmtime:snap},updated_at:new Date().toISOString()});if(error)throw error;meta.llast=snap;saveMeta()}
+function adoptLib(r){const h=hsh(JSON.stringify([r.puzzles||[],r.sets||[]])),ch=h!==db.lh;db.puzzles=r.puzzles||[];db.sets=r.sets||[];db.lh=h;db.lmtime=r.lmtime||0;meta.llast=db.lmtime;saveMeta();store();if(ch&&view!='train'&&view!='create')render()}
+const uni=(x,y)=>{const o=new Map();[...x,...y].forEach(i=>o.has(i.id)||o.set(i.id,i));return[...o.values()]};
+async function pullLib(){if(!sb)return;try{const{data:row,error}=await sb.from('shared_library').select('data').eq('id',1).maybeSingle();if(error)throw error;const r=row&&row.data;
+if(!r){if(isAdmin)await pushLib();return}
+if(!isAdmin)return adoptLib(r);
+const dirty=(db.lmtime||0)!==(meta.llast||0),changed=(r.lmtime||0)!==(meta.llast||0);
+if(changed&&!dirty)adoptLib(r);
+else if(changed&&dirty){db.sets=uni(db.sets,r.sets||[]).map(q=>{const o=db.sets.find(x=>x.id==q.id),w=(r.sets||[]).find(x=>x.id==q.id);return{...q,ids:[...new Set([...(o?o.ids:[]),...(w?w.ids:[])])]}});db.puzzles=uni(db.puzzles,r.puzzles||[]);db.lh=hsh(JSON.stringify([db.puzzles,db.sets]));db.lmtime=Date.now();store();await pushLib();render()}
+else if(dirty)await pushLib()}catch(e){setC('Library sync error: '+(e.message||e),1)}}
+// personal progress (private per account)
 async function push(){if(!sb||!user)return;if(syncing){sched();return}syncing=true;setC('Syncing…');const snap=db.mtime;
-try{const{error}=await sb.from('user_data').upsert({user_id:user.id,data:db,updated_at:new Date().toISOString()});if(error)throw error;meta.last=snap;meta.uid=user.id;saveMeta();setC('Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))}catch(e){setC('Sync error: '+(e.message||e),1)}
+try{const{error}=await sb.from('user_data').upsert({user_id:user.id,data:{rounds:db.rounds,active:db.active,mtime:snap},updated_at:new Date().toISOString()});if(error)throw error;meta.last=snap;meta.uid=user.id;saveMeta();
+if(isAdmin&&(db.lmtime||0)!==(meta.llast||0))await pushLib();setC('Synced '+tm())}catch(e){setC('Sync error: '+(e.message||e),1)}
 syncing=false;if(db.mtime!==meta.last&&!cs.e)sched()}
-const pristine=()=>!db.rounds.length&&db.puzzles.every(p=>/^s[123]$/.test(p.id))&&db.sets.every(s=>s.id=='set1');
-function adopt(r){db=Object.assign({puzzles:[],sets:[],rounds:[],active:null,seeded:1},r);if(db.active)db.active.paused=true;T=null;if(view=='train'||view=='sum')view='dash';store();meta.last=db.mtime;meta.uid=user.id;saveMeta();setC('Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));render()}
-function mergeDb(a,b){const m=(x,y)=>{const o=new Map();[...x,...y].forEach(i=>o.has(i.id)||o.set(i.id,i));return[...o.values()]};
-const sets=m(a.sets,b.sets).map(q=>{const o=a.sets.find(x=>x.id==q.id),w=b.sets.find(x=>x.id==q.id);return{...q,ids:[...new Set([...(o?o.ids:[]),...(w?w.ids:[])])]}});
-const rounds=m(a.rounds,b.rounds);sets.forEach(q=>rounds.filter(r=>r.setId==q.id).sort((x,y)=>x.date-y.date).forEach((r,i)=>r.n=i+1));
-return{puzzles:m(a.puzzles,b.puzzles),sets,rounds,active:a.active||b.active,seeded:1,mtime:Date.now()}}
-async function merge(r){db=mergeDb(db,r);if(db.active)db.active.paused=true;T=null;if(view=='train'||view=='sum')view='dash';store();await push();render()}
+function adopt(r){db.rounds=r.rounds||[];db.active=r.active||null;if(db.active)db.active.paused=true;db.mtime=r.mtime||Date.now();T=null;if(view=='train'||view=='sum')view='dash';store();meta.last=db.mtime;meta.uid=user.id;saveMeta();setC('Synced '+tm());render()}
+async function merge(r){db.rounds=uni(db.rounds,r.rounds||[]);[...new Set(db.rounds.map(x=>x.setId))].forEach(id=>db.rounds.filter(x=>x.setId==id).sort((x,y)=>x.date-y.date).forEach((x,i)=>x.n=i+1));
+db.active=db.active||r.active||null;if(db.active)db.active.paused=true;db.mtime=Date.now();T=null;if(view=='train'||view=='sum')view='dash';store();await push();render()}
 async function pull(){if(!sb||!user||syncing)return;setC('Syncing…');
 try{const{data:row,error}=await sb.from('user_data').select('data').eq('user_id',user.id).maybeSingle();if(error)throw error;const r=row&&row.data;
 if(!r){await push();return}
 if(meta.uid&&meta.uid!==user.id)return adopt(r);
-if(!meta.uid)return pristine()?adopt(r):await merge(r);
+if(!meta.uid)return(!db.rounds.length&&!db.active)?adopt(r):await merge(r);
 const dirty=db.mtime!==meta.last,changed=r.mtime!==meta.last;
-if(changed&&!dirty)adopt(r);else if(changed&&dirty)await merge(r);else if(dirty)await push();else setC('Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))}
+if(changed&&!dirty)adopt(r);else if(changed&&dirty)await merge(r);else if(dirty)await push();else setC('Synced '+tm())}
 catch(e){setC('Sync error: '+(e.message||e),1)}}
-const syncNow=()=>pull();
+const syncNow=()=>boot();
 async function auth(k){const em=$('#em').value.trim(),pw=$('#pw').value,m=$('#am');if(!em||pw.length<6){m.textContent='Enter your email and a password (6+ characters).';return}m.textContent='Please wait…';
 try{const r=k=='up'?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw});if(r.error)m.textContent=r.error.message;else if(k=='up'&&!r.data.session)m.textContent='Account created. Check your email to confirm it, then sign in.'}catch(e){m.textContent=String(e.message||e)}}
 async function sbOut(){await sb.auth.signOut()}
 function sbSave(){cfg={url:$('#sbu').value.trim().replace(/\/+$/,''),key:$('#sbk').value.trim()};if(!cfg.url||!cfg.key)return;try{localStorage.setItem('woodpecker.sb',JSON.stringify(cfg))}catch(e){}sbInit();render()}
 function sbReset(){try{localStorage.removeItem('woodpecker.sb')}catch(e){}cfg={url:SB_URL,key:SB_KEY};sb=null;user=null;render()}
 function cloudCard(){const h='<h2>Cloud sync</h2><div class="card">';
-if(!cfg.url||!cfg.key)return h+`<div class="mut">Sync across devices with a free Supabase project (see SUPABASE_SETUP.md). Paste your project URL and anon (public) key:</div><div class="row"><input id="sbu" placeholder="https://xxxx.supabase.co" style="flex:2"><input id="sbk" placeholder="anon / publishable key" style="flex:3"><button class="pri" onclick="sbSave()">Save</button></div></div>`;
+if(!cfg.url||!cfg.key)return h+`<div class="mut">Sync across devices with a free Supabase project (see SUPABASE_SETUP.md). Put your URL and key in config.js, or paste them here:</div><div class="row"><input id="sbu" placeholder="https://xxxx.supabase.co" style="flex:2"><input id="sbk" placeholder="anon / publishable key" style="flex:3"><button class="pri" onclick="sbSave()">Save</button></div></div>`;
 if(!sb)return h+`<div class="bad">${esc(cs.m||'Supabase unavailable (check your connection and settings).')}</div><div class="row"><button onclick="sbReset()">Change project</button></div></div>`;
-if(!user)return h+`<div class="row"><input id="em" type="email" placeholder="Email" autocomplete="email"><input id="pw" type="password" placeholder="Password (6+ chars)" autocomplete="current-password"></div><div class="row"><button class="pri" onclick="auth('in')">Sign in</button><button onclick="auth('up')">Create account</button>${SB_URL?'':'<button class="lk" onclick="sbReset()">change project</button>'}</div><div id="am" class="mut"></div></div>`;
-return h+`<div class="row"><b>☁ ${esc(user.email)}</b><span class="sp"></span><span id="cm" class="${cs.e?'bad':'mut'}">${esc(cs.m)}</span></div><div class="row"><button class="pri" onclick="syncNow()">Sync now</button><button onclick="sbOut()">Sign out</button></div><div class="mut">Changes sync automatically. Your data also stays on this device as an offline copy.</div></div>`}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pt){clearTimeout(pt);pt=null;push()}}else if(view!='train'&&view!='create')pull()});
+if(!user)return h+`<div class="mut">Optional: sign in to sync your training history across devices. Without an account your progress stays in this browser.</div><div class="row"><input id="em" type="email" placeholder="Email" autocomplete="email"><input id="pw" type="password" placeholder="Password (6+ chars)" autocomplete="current-password"></div><div class="row"><button class="pri" onclick="auth('in')">Sign in</button><button onclick="auth('up')">Create account</button>${SB_URL?'':'<button class="lk" onclick="sbReset()">change project</button>'}</div><div id="am" class="mut"></div></div>`;
+return h+`<div class="row"><b>☁ ${esc(user.email)}</b> ${isAdmin?'<b class="ok">Admin</b>':''}<span class="sp"></span><span id="cm" class="${cs.e?'bad':'mut'}">${esc(cs.m)}</span></div><div class="row"><button class="pri" onclick="syncNow()">Sync now</button><button onclick="sbOut()">Sign out</button></div><div class="mut">${isAdmin?'Your puzzle and set edits are published to everyone. Your training history is private to you.':'Your training history syncs to your account. Puzzles and sets are managed by the owner.'}</div></div>`}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pt){clearTimeout(pt);pt=null;push()}}else if(view!='train'&&view!='create')boot()});
 const views={dash,sets:setsV,lib,create:createV,hist,train:trainV,sum:sumV};render();sbInit();
 </script></body></html>
