@@ -148,7 +148,7 @@ function target(){let sid=E.setId;const ni=$('#nset'),nn=ni?ni.value.trim():'';i
 const miniP=p=>`<div class="mini">${bdHTML(p.fen,{flip:p.fen.split(' ')[1]=='b'})}</div>`,side=p=>p.fen.split(' ')[1]=='w'?'White':'Black';
 function libRO(){return'<h1>Puzzle Library</h1>'+(db.sets.map(q=>{const ps=q.ids.map(pz).filter(Boolean);return`<h2>${esc(q.name)} <span class="mut">· ${ps.length}</span></h2>`+ps.map(p=>`<div class="card row" style="align-items:flex-start;flex-wrap:nowrap">${miniP(p)}<div><b>${esc(p.title)}</b> <span class="mut">· ${side(p)} to move</span></div></div>`).join('')}).join('')||'<p class="mut">No puzzles yet.</p>')}
 function pcard(p,sid){const ins=db.sets.filter(q=>q.ids.includes(p.id));
-return`<div class="card row" style="align-items:flex-start;flex-wrap:nowrap">${miniP(p)}<div style="flex:1;min-width:0"><b>${esc(p.title)}</b> <span class="mut">· ${side(p)} to move</span><div>Solution: <code>${esc(p.solution.join(' '))}</code></div>${p.notes?`<div class="mut">${esc(p.notes)}</div>`:''}<div class="mut">Sets: ${ins.map(q=>esc(q.name)).join(', ')||'none'}</div>
+return`<div class="card row" style="align-items:flex-start;flex-wrap:nowrap">${miniP(p)}<div style="flex:1;min-width:0"><b>${esc(p.title)}</b> <span class="mut">· ${side(p)} to move</span>${(p.solutions||[p.solution]).map((l,i,z)=>`<div>${z.length>1?'Solution '+(i+1)+': ':'Solution: '}<code>${esc(l.join(' '))}</code></div>`).join('')}${p.notes?`<div class="mut">${esc(p.notes)}</div>`:''}<div class="mut">Sets: ${ins.map(q=>esc(q.name)).join(', ')||'none'}</div>
 <div class="row"><button onclick="edit('${p.id}')">Edit</button>${sid?`<button onclick="rmFrom('${sid}','${p.id}')">Remove from this set</button>`:''}${cb('p'+sid+p.id,`delPuz('${p.id}')`)}<select onchange="addTo(this.value,'${p.id}')"><option value="">Add to set…</option>${db.sets.filter(q=>!q.ids.includes(p.id)).map(q=>`<option value="${q.id}">${esc(q.name)}</option>`).join('')}</select></div></div></div>`}
 function lib(){if(!canEdit())return libRO();
 const un=db.puzzles.filter(p=>!db.sets.some(q=>q.ids.includes(p.id))),gs=db.sets.map(q=>({k:q.id,id:q.id,name:q.name,ps:q.ids.map(pz).filter(Boolean)}));if(un.length)gs.push({k:'none',id:'',name:'Unassigned',ps:un});
@@ -158,8 +158,8 @@ return`<h1>Puzzle Library <span class="mut" style="font-size:14px">${db.puzzles.
 function delPuz(id){db.puzzles=db.puzzles.filter(p=>p.id!=id);db.sets.forEach(s=>s.ids=s.ids.filter(x=>x!=id));save();render()}
 // ---------- editor ----------
 const getSq=q=>E.gr[8-q[1]]['abcdefgh'.indexOf(q[0])],setSq=(q,v)=>{E.gr[8-q[1]]['abcdefgh'.indexOf(q[0])]=v},mvP=(a,b)=>{const p=getSq(a);setSq(a,'');setSq(b,p)};
-function newE(){E={id:null,title:'',notes:'',fen:START,gr:grid(START),turn:'w',cas:'KQkq',sol:'',tool:'m',flip:false,rec:null,ar:[],sel:null,setId:defSet()}}
-function edit(id){const p=pz(id),f=p.fen.split(' ');E={id,title:p.title,notes:p.notes||'',fen:p.fen,gr:grid(p.fen),turn:f[1],cas:f[2]=='-'?'':f[2],sol:p.solution.join(' '),tool:'m',flip:f[1]=='b',rec:null,ar:[],sel:null,setId:''};go('create')}
+function newE(){E={id:null,title:'',notes:'',fen:START,gr:grid(START),turn:'w',cas:'KQkq',sols:[''],tool:'m',flip:false,rec:null,ar:[],sel:null,setId:defSet()}}
+function edit(id){const p=pz(id),f=p.fen.split(' ');E={id,title:p.title,notes:p.notes||'',fen:p.fen,gr:grid(p.fen),turn:f[1],cas:f[2]=='-'?'':f[2],sols:(p.solutions||[p.solution]).map(l=>l.join(' ')),tool:'m',flip:f[1]=='b',rec:null,ar:[],sel:null,setId:''};go('create')}
 const sanCas=(g,c)=>[['K',7,4,7,7,'K','R'],['Q',7,4,7,0,'K','R'],['k',0,4,0,7,'k','r'],['q',0,4,0,0,'k','r']].filter(([ch,r,f,rr,rf,kk,rk])=>(c||'').includes(ch)&&g[r][f]==kk&&g[rr][rf]==rk).map(x=>x[0]).join('');
 function sync(){E.fen=toFen(E.gr,E.turn,sanCas(E.gr,E.cas));$('#fen').value=E.fen;drawEd()}
 function syncForm(){$('#trn').value=E.turn;document.querySelectorAll('.ck input').forEach(i=>i.checked=E.cas.includes(i.dataset.c))}
@@ -167,26 +167,30 @@ function tcas(c,on){E.cas=E.cas.replace(c,'')+(on?c:'');sync()}
 function fenIn(v){v=v.trim();if(/^\S+$/.test(v))v+=' w KQkq - 0 1';E.fen=v;if(V(v)){const p=v.split(' ');E.gr=grid(v);E.turn=p[1]||'w';E.cas=p[2]=='-'?'':(p[2]||'');E.sel=null;syncForm();drawEd()}else status()}
 function parseSol(fen,text){const g=new Chess(fen),san=[],toks=text.replace(/\{[^}]*\}/g,' ').replace(/\d+\.(\.\.)?/g,' ').split(/\s+/).filter(t=>t&&!/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
 if(!toks.length)return{san,err:'Enter the solution moves.'};for(const t of toks){const m=g.move(t,{sloppy:true});if(!m)return{san,err:`Illegal move "${t}" at ply ${san.length+1}.`};san.push(m.san)}return{san}}
+function rmSol(i){E.sols.splice(i,1);render()}
 function status(){const el=$('#st');if(!el)return;if(!V(E.fen)){el.className='bad';el.textContent=new Chess().validate_fen(E.fen).error||'Invalid position';return}
-const r=E.sol.trim()?parseSol(E.fen,E.sol):null;el.className=r&&r.err?'bad':'ok';el.textContent='✓ Valid position · '+(E.turn=='w'?'White':'Black')+' to move'+(r?(r.err?' · '+r.err:` · solution (${r.san.length} plies): ${r.san.join(' ')}`):'')}
+const rs=E.sols.map(q=>q.trim()?parseSol(E.fen,q):null),bd=rs.findIndex(r=>r&&r.err),ok=rs.filter(Boolean);el.className=bd>=0?'bad':'ok';el.textContent='✓ Valid position · '+(E.turn=='w'?'White':'Black')+' to move'+(bd>=0?` · Solution ${bd+1}: ${rs[bd].err}`:` · ${ok.length} solution line${ok.length==1?'':'s'}`+(ok.length?': '+ok.map(r=>r.san.join(' ')).join('  |  '):''))}
 function createV(){return`<h1>${E.id?'Edit':'Create'} puzzle</h1><div class="tr"><div id="edb"></div><div>
 <label>Title<input value="${esc(E.title)}" oninput="E.title=this.value" placeholder="Optional title"></label>
 <label>FEN (paste a full FEN, or just the piece placement)<input id="fen" value="${esc(E.fen)}" oninput="fenIn(this.value)"></label>
 <div class="row"><label style="flex:1">Side to move<select id="trn" onchange="E.turn=this.value;sync()"><option value="w" ${E.turn=='w'?'selected':''}>White</option><option value="b" ${E.turn=='b'?'selected':''}>Black</option></select></label><div><span class="mut" style="font-size:13px">Castling rights</span><div>${['K','Q','k','q'].map(c=>`<label class="ck"><input type="checkbox" data-c="${c}" ${E.cas.includes(c)?'checked':''} onchange="tcas('${c}',this.checked)">${c}</label>`).join('')}</div></div></div>
-<label>Solution (SAN like Qh5+ Kg8 Qxf7#, or e2e4 — both sides)<textarea id="sol" oninput="E.sol=this.value;status()">${esc(E.sol)}</textarea></label>
-<div class="row"><button onclick="startRec()">● Record solution on board</button><button onclick="E.sol='';$('#sol').value='';E.rec=null;drawEd()">Clear solution</button></div><div id="st" style="margin:6px 0"></div>
+<div class="mut" style="font-size:13px;margin-top:6px">Solutions (SAN like Qh5+ Kg8 Qxf7#, or e2e4 — both sides). Add more than one line when several moves are acceptable; completing any one counts.</div>
+${E.sols.map((q,i)=>`<div class="card" style="padding:8px;margin:6px 0"><div class="row" style="margin:0 0 4px"><b>Solution ${i+1}</b><span class="sp"></span><button onclick="startRec(${i})">● Record</button>${E.sols.length>1?`<button class="dg" onclick="rmSol(${i})">✕</button>`:''}</div><textarea id="sol${i}" style="width:100%" oninput="E.sols[${i}]=this.value;status()">${esc(q)}</textarea></div>`).join('')}
+<div class="row"><button onclick="E.sols.push('');render()">+ Add another solution</button></div><div id="st" style="margin:6px 0"></div>
 <label>Notes<textarea oninput="E.notes=this.value">${esc(E.notes)}</textarea></label>
 <div class="row"><select id="tset" onchange="E.setId=this.value"><option value="">Choose a set…</option>${db.sets.map(s=>`<option value="${s.id}" ${E.setId==s.id?'selected':''}>Add to: ${esc(s.name)}</option>`).join('')}</select><input id="nset" placeholder="or new set name" style="flex:1"></div>
 <div id="err" class="bad"></div><div class="row"><button class="pri" onclick="savePuz()">Save puzzle</button><button onclick="savePuz(1)">Save &amp; add another</button><button onclick="newE();render()">Clear form</button></div></div></div>
-<div class="card" style="margin-top:14px"><b>Bulk import</b><div class="mut">One puzzle per line: <code>FEN ; solution ; title (optional)</code>. Goes into the set chosen above.</div><textarea id="bulk" style="width:100%" placeholder="6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1 ; Ra8# ; Back rank"></textarea><div class="row"><button onclick="bulk()">Import lines</button></div><div id="bst"></div></div>
-<div class="card"><b>Import from PGN</b><div class="mut">Paste PGN or choose a .pgn file. Each game becomes a puzzle: the <code>[FEN]</code> header is the start position (standard start if missing) and the main line is the solution. Variations and comments are ignored. Goes into the set chosen above.</div><input type="file" accept=".pgn,.txt" onchange="pgnFile(this)"><textarea id="pgn" style="width:100%" placeholder='[FEN "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"]&#10;&#10;1. Ra8# 1-0'></textarea><div class="row"><button onclick="pgnImport()">Import PGN</button></div><div id="pst"></div></div>`}
+<div class="card" style="margin-top:14px"><b>Bulk import</b><div class="mut">One puzzle per line: <code>FEN ; solution ; title (optional)</code>. For alternative solutions separate them with <code> / </code> (spaces around the slash). Goes into the set chosen above.</div><textarea id="bulk" style="width:100%" placeholder="6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1 ; Ra8# ; Back rank"></textarea><div class="row"><button onclick="bulk()">Import lines</button></div><div id="bst"></div></div>
+<div class="card"><b>Import from PGN</b><div class="mut">Paste PGN or choose a .pgn file. Each game becomes a puzzle: the <code>[FEN]</code> header is the start position (standard start if missing) and the main line is the solution. Variations become alternative solutions; comments are ignored. Goes into the set chosen above.</div><input type="file" accept=".pgn,.txt" onchange="pgnFile(this)"><textarea id="pgn" style="width:100%" placeholder='[FEN "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"]&#10;&#10;1. Ra8# 1-0'></textarea><div class="row"><button onclick="pgnImport()">Import PGN</button></div><div id="pst"></div></div>`}
+function pgnLines(mt){const toks=mt.replace(/\(/g,' ( ').replace(/\)/g,' ) ').replace(/\d+\.(\.\.)?/g,' ').split(/\s+/).filter(t=>t&&!/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t)),out=[],st=[[]];
+for(const t of toks){if(t=='(')st.push(st[st.length-1].slice(0,-1));else if(t==')'){if(st.length>1)out.push(st.pop())}else st[st.length-1].push(t)}return[st[0],...out.filter(l=>l.length)]}
 function pgnFile(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#pgn').value=r.result};r.readAsText(f)}
 function pgnImport(){const sid=target();if(!sid){$('#pst').innerHTML='<div class="bad">Choose a set (or type a new set name) first.</div>';return}const gs=$('#pgn').value.replace(/\r/g,'').split(/\n\s*\n(?=\s*\[)/).map(g=>g.trim()).filter(Boolean),er=[];let ok=0;
 gs.forEach((g,i)=>{const h={};g.replace(/\[(\w+)\s+"([^"]*)"\]/g,(m,k,v)=>{h[k]=v;return''});let mt=g.replace(/\[\w+\s+"[^"]*"\]/g,' ');
 const cm=((mt.match(/\{([^}]*)\}/)||[])[1]||'').replace(/\[%[^\]]*\]/g,'').trim().slice(0,300);
-mt=mt.replace(/\{[^}]*\}/g,' ').replace(/;[^\n]*/g,' ');let n;do{n=mt;mt=mt.replace(/\([^()]*\)/g,' ')}while(n!=mt);mt=mt.replace(/\$\d+/g,' ');
-const f=h.FEN||START;if(!V(f))return er.push(`Game ${i+1}: invalid FEN`);const r=parseSol(f,mt);if(r.err)return er.push(`Game ${i+1}: ${r.err}`);
-const t=h.Title||(h.Event&&h.Event!='?'?h.Event:(h.White&&h.White!='?'?h.White+' – '+h.Black:'')),q={id:uid(),title:t||'Puzzle '+(db.puzzles.length+1),fen:f,solution:r.san,notes:cm};db.puzzles.push(q);if(sid&&setOf(sid))setOf(sid).ids.push(q.id);ok++});
+mt=mt.replace(/\{[^}]*\}/g,' ').replace(/;[^\n]*/g,' ');mt=mt.replace(/\$\d+/g,' ');
+const f=h.FEN||START;if(!V(f))return er.push(`Game ${i+1}: invalid FEN`);const L=pgnLines(mt),r=parseSol(f,L[0].join(' '));if(r.err)return er.push(`Game ${i+1}: ${r.err}`);const sl=[r.san];L.slice(1).forEach(l=>{const x=parseSol(f,l.join(' '));if(!x.err&&!sl.some(y=>y.join(' ')==x.san.join(' ')))sl.push(x.san)});
+const t=h.Title||(h.Event&&h.Event!='?'?h.Event:(h.White&&h.White!='?'?h.White+' – '+h.Black:'')),q={id:uid(),title:t||'Puzzle '+(db.puzzles.length+1),fen:f,solution:sl[0],solutions:sl,notes:cm};db.puzzles.push(q);if(sid&&setOf(sid))setOf(sid).ids.push(q.id);ok++});
 lastSet=sid;save();$('#pst').innerHTML=`<span class="ok">Imported ${ok} puzzle${ok==1?'':'s'}.</span>`+er.map(x=>`<div class="bad">${esc(x)}</div>`).join('')}
 
 function drawEd(){const el=$('#edb');if(!el)return;shp=E;rd=drawEd;let h;
@@ -194,7 +198,7 @@ if(E.rec){const R=E.rec,g=R.g;
 onSq=q=>{const x=pick(R.P,q);if(x==='pr'||!x)drawEd();else recMove(x.from,x.to)};
 canDrag=q=>g.moves({square:q}).length>0;
 onDrop=(f,t)=>{if(t&&t!=f)onSq(t);else if(!t){R.P.sel=null;R.P.tg=[];drawEd()}};
-h=bdHTML(g.fen(),{flip:E.flip,sel:R.P.sel,tg:R.P.tg,last:R.last,ar:E.ar})+promoHTML(R.P,'e')+`<div class="row"><b class="ok">● Recording — play the moves for both sides</b></div><div class="row"><button onclick="recUndo()">Undo move</button><button class="pri" onclick="E.rec=null;drawEd()">Done</button><button onclick="E.flip=!E.flip;drawEd()">Flip</button></div>`}
+h=bdHTML(g.fen(),{flip:E.flip,sel:R.P.sel,tg:R.P.tg,last:R.last,ar:E.ar})+promoHTML(R.P,'e')+`<div class="row"><b class="ok">● Recording solution ${E.recI+1} — play the moves for both sides</b></div><div class="row"><button onclick="recUndo()">Undo move</button><button class="pri" onclick="E.rec=null;drawEd()">Done</button><button onclick="E.flip=!E.flip;drawEd()">Flip</button></div>`}
 else{onSq=q=>{const t=E.tool;if(t=='m'){if(E.sel&&E.sel!=q){mvP(E.sel,q);E.sel=null;sync()}else{E.sel=(E.sel!=q&&getSq(q))?q:null;drawEd()}}else{setSq(q,t=='x'?'':t);sync()}};
 canDrag=q=>!!getSq(q);
 onDrop=(f,t,pal)=>{if(pal){if(t)setSq(t,pal)}else if(!t)setSq(f,'');else if(t!=f)mvP(f,t);E.sel=null;sync()};
@@ -203,17 +207,17 @@ h=bdHTML(E.fen,{flip:E.flip,sel:E.sel,ar:E.ar})+`<div class="pal"><button class=
 <div class="mut" style="font-size:13px">Drag pieces to move them; drag off the board to delete; drag from the palette to add (or pick a piece and click squares). Right-drag draws arrows.</div>
 <div class="row"><button onclick="E.gr=grid('8/8/8/8/8/8/8/8 w');E.cas='';syncForm();sync()">Clear board</button><button onclick="fenIn(START);$('#fen').value=START">Start position</button><button onclick="E.flip=!E.flip;drawEd()">Flip</button></div>`}
 el.innerHTML=h;status()}
-function startRec(){sync();if(!V(E.fen)){$('#err').className='bad';$('#err').textContent='Fix the position first.';return}$('#err').textContent='';const g=new Chess(E.fen);E.rec={g,P:{g,sel:null,tg:[]},last:null};E.sol='';$('#sol').value='';drawEd()}
-function recMove(from,to,pr){const m=E.rec.g.move({from,to,promotion:pr||'q'});E.rec.last=[from,to];E.rec.P.sel=null;E.rec.P.tg=[];E.sol=(E.sol+' '+m.san).trim();$('#sol').value=E.sol;drawEd()}
-function recUndo(){E.rec.g.undo();E.rec.last=null;E.rec.P.sel=null;E.rec.P.tg=[];E.sol=E.sol.split(' ').slice(0,-1).join(' ');$('#sol').value=E.sol;drawEd()}
-function savePuz(again){const er=m=>{$('#err').className='bad';$('#err').textContent=m};sync();if(!V(E.fen))return er('Invalid position.');const r=parseSol(E.fen,E.sol);if(r.err)return er(r.err);if(!E.id&&!E.setId&&!$('#nset').value.trim())return er('Choose a set (or type a new set name) for this puzzle.');
-const p={id:E.id||uid(),title:E.title.trim()||'Puzzle '+(db.puzzles.length+1),fen:E.fen,solution:r.san,notes:E.notes},i=db.puzzles.findIndex(x=>x.id==p.id);i<0?db.puzzles.push(p):db.puzzles[i]=p;
+function startRec(i){E.recI=i||0;sync();if(!V(E.fen)){$('#err').className='bad';$('#err').textContent='Fix the position first.';return}$('#err').textContent='';const g=new Chess(E.fen);E.rec={g,P:{g,sel:null,tg:[]},last:null};E.sols[E.recI]='';$('#sol'+E.recI).value='';drawEd()}
+function recMove(from,to,pr){const m=E.rec.g.move({from,to,promotion:pr||'q'});E.rec.last=[from,to];E.rec.P.sel=null;E.rec.P.tg=[];E.sols[E.recI]=(E.sols[E.recI]+' '+m.san).trim();$('#sol'+E.recI).value=E.sols[E.recI];drawEd()}
+function recUndo(){E.rec.g.undo();E.rec.last=null;E.rec.P.sel=null;E.rec.P.tg=[];E.sols[E.recI]=E.sols[E.recI].split(' ').slice(0,-1).join(' ');$('#sol'+E.recI).value=E.sols[E.recI];drawEd()}
+function savePuz(again){const er=m=>{$('#err').className='bad';$('#err').textContent=m};sync();if(!V(E.fen))return er('Invalid position.');const rs=E.sols.map(q=>q.trim()).filter(Boolean).map(q=>parseSol(E.fen,q));if(!rs.length)return er('Enter at least one solution.');const bd=rs.find(x=>x.err);if(bd)return er(bd.err);const all=[];rs.forEach(x=>{if(!all.some(y=>y.join(' ')==x.san.join(' ')))all.push(x.san)});if(!E.id&&!E.setId&&!$('#nset').value.trim())return er('Choose a set (or type a new set name) for this puzzle.');
+const p={id:E.id||uid(),title:E.title.trim()||'Puzzle '+(db.puzzles.length+1),fen:E.fen,solution:all[0],solutions:all,notes:E.notes},i=db.puzzles.findIndex(x=>x.id==p.id);i<0?db.puzzles.push(p):db.puzzles[i]=p;
 const sid=target();
 if(sid){const st=setOf(sid);if(st&&!st.ids.includes(p.id))st.ids.push(p.id)}if(sid)lastSet=sid;save();
 if(again){newE();E.setId=sid;render();$('#err').className='ok';$('#err').textContent='Saved "'+p.title+'". Add the next one.'}else{E=null;if(sid)lf=sid;go('lib')}}
 function bulk(){const sid=target();if(!sid){$('#bst').innerHTML='<div class="bad">Choose a set (or type a new set name) first.</div>';return}const ls=$('#bulk').value.split('\n').map(l=>l.trim()).filter(Boolean),er=[];let ok=0;
-ls.forEach((l,i)=>{const[f0,s0,t0]=l.split(/\s*[;|]\s*/);let f=(f0||'').trim();if(/^\S+$/.test(f))f+=' w - - 0 1';if(!V(f))return er.push(`Line ${i+1}: invalid FEN`);const r=parseSol(f,s0||'');if(r.err)return er.push(`Line ${i+1}: ${r.err}`);
-const p={id:uid(),title:(t0||'').trim()||'Puzzle '+(db.puzzles.length+1),fen:f,solution:r.san,notes:''};db.puzzles.push(p);if(sid&&setOf(sid))setOf(sid).ids.push(p.id);ok++});
+ls.forEach((l,i)=>{const[f0,s0,t0]=l.split(/\s*[;|]\s*/);let f=(f0||'').trim();if(/^\S+$/.test(f))f+=' w - - 0 1';if(!V(f))return er.push(`Line ${i+1}: invalid FEN`);const rs=(s0||'').split(/\s+\/\s+/).map(x=>parseSol(f,x)),bd=rs.find(x=>x.err);if(bd)return er.push(`Line ${i+1}: ${bd.err}`);const sl=rs.map(x=>x.san);
+const p={id:uid(),title:(t0||'').trim()||'Puzzle '+(db.puzzles.length+1),fen:f,solution:sl[0],solutions:sl,notes:''};db.puzzles.push(p);if(sid&&setOf(sid))setOf(sid).ids.push(p.id);ok++});
 lastSet=sid;save();$('#bst').innerHTML=`<span class="ok">Imported ${ok} puzzle${ok==1?'':'s'}.</span>`+er.map(x=>`<div class="bad">${esc(x)}</div>`).join('')}
 // ---------- training ----------
 const sumT=()=>Object.values(act().res).reduce((a,r)=>a+r.t,0);
@@ -221,7 +225,7 @@ function startRound(id){db.active={setId:id,order:[...setOf(id).ids],idx:0,res:{
 function resume(){loadPuz();if(!act())return;act().paused=false;last=Date.now();view='train';render()}
 function loadPuz(){const a=act();a.order=a.order.filter(pz);if(!a.order.length){db.active=null;save();return go('dash')}if(a.idx>=a.order.length)return finish();
 const puz=pz(a.order[a.idx]),g=new Chess(puz.fen);a.res[puz.id]=a.res[puz.id]||{t:0,m:0,h:0,r:0,ok:0,w:[]};
-T={g,P:{g,sel:null,tg:[]},puz,pid:puz.id,sol:puz.solution,ply:0,state:'play',flip:g.turn()=='b',last:null,hint:null,bad:null,busy:0,msg:'',ar:[]}}
+T={g,P:{g,sel:null,tg:[]},puz,pid:puz.id,sol:puz.solution,lines:puz.solutions&&puz.solutions.length?puz.solutions:[puz.solution],al:[],ply:0,state:'play',flip:g.turn()=='b',last:null,hint:null,bad:null,busy:0,msg:'',ar:[]};recalc()}
 function trainV(){const a=act();if(!a||!T)return'<p>No round in progress.</p>';const s=setOf(a.setId),r=a.res[T.pid],n=a.order.length,pl=T.state=='play'&&!T.busy;
 shp=T;rd=render;
 onSq=sq=>{if(a.paused||T.busy||T.state!='play')return;const x=pick(T.P,sq);if(x==='pr'||!x)render();else attempt(x.from,x.to)};
@@ -229,23 +233,25 @@ canDrag=sq=>!a.paused&&!T.busy&&T.state=='play'&&T.g.moves({square:sq}).length>0
 onDrop=(f,t)=>{if(t&&t!=f)onSq(t);else if(!t){T.P.sel=null;T.P.tg=[];render()}};
 const board=a.paused?`<div class="ov"><b class="big">Paused</b><span class="mut">Board hidden while paused</span><button class="pri" onclick="act().paused=false;last=Date.now();render()">Resume</button></div>`:bdHTML(T.g.fen(),{flip:T.flip,sel:T.P.sel,tg:T.P.tg,last:T.last,hint:T.hint,bad:T.bad,ar:T.ar,ok:T.ok})+promoHTML(T.P,'t');
 return`<div class="tr"><div>${board}</div><div><div class="mut">${esc(s?.name)} · round ${roundsOf(a.setId).length+1}</div><h1 style="margin:2px 0">Puzzle ${a.idx+1} / ${n}</h1><div class="bar"><i style="width:${a.idx/n*100}%"></i></div>
-<div>${esc(T.puz.title)} — <b>${T.g.turn()=='w'?'White':'Black'}</b> to move</div>
+<div>${esc(T.puz.title)} — <b>${T.g.turn()=='w'?'White':'Black'}</b> to move</div>${T.lines.length>1?`<div class="mut">${T.lines.length} accepted solutions</div>`:''}
 <div class="row"><span>Puzzle <b id="tm">${fmt(r.t)}</b></span><span>Round <b id="tt">${fmt(sumT())}</b></span><span>Mistakes <b>${r.m}</b></span><span>Hints <b>${r.h}</b></span></div>
 <div class="${T.state=='solved'?'ok':'bad'}" style="min-height:24px"><b>${esc(T.msg)}</b></div>${T.state!='play'&&T.puz.notes?`<div class="mut">${esc(T.puz.notes)}</div>`:''}
 <div class="row"><button ${pl&&!a.paused?'':'disabled'} onclick="hint()">Hint</button><button ${pl&&!a.paused?'':'disabled'} onclick="reveal()">Show answer</button><button ${pl&&T.ply?'':'disabled'} onclick="tUndo()">Undo</button><button ${pl?'':'disabled'} onclick="tRestart()">Restart</button><button onclick="T.flip=!T.flip;render()">Flip</button></div>
 <div class="row">${T.state=='revealed'?'<button class="pri" onclick="next()">Next puzzle →</button>':''}<button ${T.state=='play'&&!a.paused?'':'disabled'} onclick="act().paused=true;save();render()">Pause</button>${cb('ab',"abandon()",'Abandon round')}</div></div></div>`}
-const solSan=()=>T.sol.join(' ');
-function hint(){const c=new Chess(T.g.fen()),m=c.move(T.sol[T.ply],{sloppy:true});T.hint=m.from;act().res[T.pid].h++;save();render()}
-function tUndo(){do{T.g.undo();T.ply--}while(T.ply%2);T.last=T.hint=T.bad=null;T.P.sel=null;T.P.tg=[];T.msg='';render()}
-function tRestart(){T.g=new Chess(T.puz.fen);T.P={g:T.g,sel:null,tg:[]};T.ply=0;T.last=T.hint=T.bad=null;T.msg='';render()}
+const solSan=()=>T.lines.map(l=>l.join(' ')).join('  |  ');
+function recalc(){const h=T.g.history();T.al=T.lines.map((l,i)=>i).filter(i=>h.every((x,k)=>norm(T.lines[i][k]||'')==norm(x)))}
+function hint(){const c=new Chess(T.g.fen()),m=c.move(T.lines[T.al[0]||0][T.ply],{sloppy:true});T.hint=m.from;act().res[T.pid].h++;save();render()}
+function tUndo(){do{T.g.undo();T.ply--}while(T.ply%2);T.last=T.hint=T.bad=null;T.P.sel=null;T.P.tg=[];T.msg='';recalc();render()}
+function tRestart(){T.g=new Chess(T.puz.fen);T.P={g:T.g,sel:null,tg:[]};T.ply=0;T.last=T.hint=T.bad=null;T.msg='';recalc();render()}
 function abandon(){db.active=null;T=null;save();go('dash')}
 function attempt(from,to,pr){const a=act(),t=T,g=t.g,r=a.res[t.pid],m=g.move({from,to,promotion:pr||'q'});t.hint=t.bad=t.ok=null;t.msg='';t.ar=[];
-if(g.in_checkmate()||norm(m.san)==norm(t.sol[t.ply])){t.last=[from,to];t.ok=to;t.ply++;if(g.in_checkmate()||t.ply>=t.sol.length)return solved();t.busy=1;render();
-setTimeout(()=>{if(T!==t)return;const o=g.move(t.sol[t.ply],{sloppy:true});t.last=[o.from,o.to];t.ok=null;t.ply++;t.busy=0;t.ply>=t.sol.length?solved():render()},450)}
-else{g.undo();r.m++;r.w.push(m.san);t.bad=to;t.msg='✗ '+m.san+' is not the solution';save();render()}}
-function solved(){const a=act(),t=T;t.state='solved';a.res[t.pid].ok=1;t.msg='✓ Solved — '+solSan();t.hint=null;save();render();setTimeout(()=>{if(T===t&&act()&&view=='train')next()},t.puz.notes?1800:1000)}
-function reveal(){const a=act(),t=T;a.res[t.pid].r=1;t.state='revealed';t.hint=null;t.g=new Chess(t.puz.fen);t.P={g:t.g,sel:null,tg:[]};t.ply=0;t.last=null;t.msg='Solution: '+solSan();save();render();
-const iv=setInterval(()=>{if(T!==t||t.ply>=t.sol.length)return clearInterval(iv);const o=t.g.move(t.sol[t.ply],{sloppy:true});t.last=[o.from,o.to];t.ar=[[o.from,o.to]];t.ply++;render()},700)}
+const ok=t.al.filter(i=>norm(t.lines[i][t.ply]||'')==norm(m.san));
+if(g.in_checkmate()||ok.length){t.last=[from,to];t.ok=to;t.ply++;if(ok.length)t.al=ok;if(g.in_checkmate()||t.al.some(i=>t.lines[i].length<=t.ply))return solved();t.busy=1;render();
+setTimeout(()=>{if(T!==t)return;const o=g.move(t.lines[t.al[0]][t.ply],{sloppy:true});t.last=[o.from,o.to];t.ok=null;t.ply++;t.al=t.al.filter(k=>norm(t.lines[k][t.ply-1]||'')==norm(o.san));t.busy=0;t.al.some(k=>t.lines[k].length<=t.ply)?solved():render()},450)}
+else{g.undo();r.m++;r.w.push(m.san);t.bad=to;t.msg='✗ '+m.san+' is not a solution';save();render()}}
+function solved(){const a=act(),t=T;t.state='solved';a.res[t.pid].ok=1;t.msg='✓ Solved — '+(t.lines.length>1&&t.al.length?t.lines[t.al[0]].join(' '):solSan());t.hint=null;save();render();setTimeout(()=>{if(T===t&&act()&&view=='train')next()},t.puz.notes?1800:1000)}
+function reveal(){const a=act(),t=T;a.res[t.pid].r=1;const ln=t.lines[t.al[0]||0];t.state='revealed';t.hint=null;t.g=new Chess(t.puz.fen);t.P={g:t.g,sel:null,tg:[]};t.ply=0;t.last=null;t.msg=(t.lines.length>1?'Solutions: ':'Solution: ')+solSan();save();render();
+const iv=setInterval(()=>{if(T!==t||t.ply>=ln.length)return clearInterval(iv);const o=t.g.move(ln[t.ply],{sloppy:true});t.last=[o.from,o.to];t.ar=[[o.from,o.to]];t.ply++;render()},700)}
 function next(){const a=act();a.idx++;save();if(a.idx>=a.order.length)return finish();loadPuz();render()}
 function finish(){const a=act(),rs=Object.values(a.res),n=a.order.length,tot=rs.reduce((x,r)=>x+r.t,0),sm=k=>rs.reduce((x,r)=>x+r[k],0);
 const R={id:uid(),setId:a.setId,n:roundsOf(a.setId).length+1,date:Date.now(),total:tot,count:n,solved:rs.filter(r=>r.ok&&!r.r).length,clean:rs.filter(r=>r.ok&&!r.r&&!r.m).length,mistakes:sm('m'),hints:sm('h'),reveals:sm('r'),avg:tot/n,res:a.res};
