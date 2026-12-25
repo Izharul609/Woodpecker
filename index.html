@@ -120,10 +120,13 @@ const cb=(k,fn,l='Delete')=>`<button class="dg" onclick="cf('${k}',()=>${fn})">$
 function go(v){if(v=='create'&&!canEdit())v='dash';if(v=='create'&&!E)newE();view=v;render()}
 function render(){if(view=='create'&&!canEdit())view='dash';$('#nav').innerHTML=[['dash','Dashboard'],['sets','Puzzle Sets'],['lib','Puzzle Library'],['create','Create Puzzle'],['hist','Training History']].filter(x=>x[0]!='create'||canEdit()).map(([k,n])=>`<button class="${view==k||(k=='dash'&&(view=='train'||view=='sum'))?'on':''}" onclick="go('${k}')">${n}</button>`).join('');
 $('#nav').innerHTML+=`<span class="sp"></span><span class="mut" id="cl" style="align-self:center;font-size:13px;cursor:pointer;padding:0 8px" onclick="go('dash')">${cloudLbl()}</span>`;onSq=onDrop=canDrag=shp=rd=null;$('#app').innerHTML=views[view]();if(view=='create')drawEd()}
-const startBtn=s=>{const a=act();if(a&&a.setId==s.id)return`<button class="pri" onclick="resume()">Resume cycle</button>`;if(a)return`<button disabled title="Finish or abandon the current cycle first">Start cycle</button>`;return s.ids.length?`<button class="pri" onclick="startRound('${s.id}')">Start cycle ${roundsOf(s.id).length+1}</button>`:'<button disabled>Empty set</button>'};
+const startBtn=q=>{const a=act(),pk=db.parked&&db.parked[q.id],x=a&&a.setId==q.id?a:pk;if(!q.ids.length)return'<button disabled>Empty set</button>';
+return x?`<button class="pri" onclick="openSet('${q.id}')">Resume cycle (${x.idx+1}/${x.order.length})</button>`:`<button class="pri" onclick="openSet('${q.id}')">Start cycle ${roundsOf(q.id).length+1}</button>`};
+function openSet(id){const a=act();if(a&&a.setId==id)return resume();if(a){a.paused=true;db.parked=db.parked||{};db.parked[a.setId]=a;db.active=null;T=null}
+const pk=db.parked&&db.parked[id];if(pk){db.active=pk;delete db.parked[id];save();return resume()}startRound(id)}
 // ---------- dashboard ----------
 function dash(){const a=act();let h='<h1>Dashboard</h1>';
-if(a)h+=`<div class="card ban row">Cycle in progress: <b>${esc(setOf(a.setId)?.name)}</b> · puzzle ${a.idx+1}/${a.order.length}<span class="sp"></span><button class="pri" onclick="resume()">Resume</button></div>`;
+[a,...Object.values(db.parked||{})].filter(Boolean).forEach(x=>{h+=`<div class="card ban row">Cycle in progress: <b>${esc(setOf(x.setId)?.name||'(deleted set)')}</b> · puzzle ${x.idx+1}/${x.order.length}<span class="sp"></span><button class="pri" onclick="openSet('${x.setId}')">Resume</button></div>`});
 h+='<h2>Puzzle sets</h2><div class="grid">'+(db.sets.map(s=>{const rs=roundsOf(s.id),b=rs.length?Math.min(...rs.map(r=>r.total)):null;return`<div class="card"><b>${esc(s.name)}</b><div class="mut">${s.ids.length} puzzles · ${rs.length} cycles</div><div class="row">Best: <b>${b!=null?fmt(b):'—'}</b></div><div class="mut" style="font-size:13px;margin-bottom:6px">${cycInfo(s.id)}</div>${startBtn(s)}</div>`}).join('')||'<p class="mut">No sets yet — create one under Puzzle Sets.</p>')+'</div><h2>Recent activity</h2><div class="card wrap">';
 const rec=[...db.rounds].sort((a,b)=>b.date-a.date).slice(0,8);
 h+=rec.length?'<table>'+rec.map(r=>`<tr><td>${esc(setOf(r.setId)?.name||'(deleted)')}</td><td>Cycle ${r.n}</td><td>${fmt(r.total)}</td><td>${pct(r.clean/r.count)}</td><td class="mut">${new Date(r.date).toLocaleDateString()}</td></tr>`).join('')+'</table>':'<span class="mut">No cycles completed yet.</span>';
@@ -139,7 +142,7 @@ return`<div class="card"><div class="row">${ren==s.id?`<input id="rn" value="${e
 <div class="row"><select id="ad${s.id}"><option value="">Add puzzle…</option>${rest.map(p=>`<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select><button onclick="addTo('${s.id}',$('#ad${s.id}').value)">Add</button></div></div>`}).join('')}
 function addSet(){const n=$('#ns').value.trim();if(!n)return;db.sets.push({id:uid(),name:n,ids:[]});save();render()}
 function renSet(id){const n=$('#rn').value.trim();if(n)setOf(id).name=n;ren=null;save();render()}
-function delSet(id){db.sets=db.sets.filter(s=>s.id!=id);db.rounds=db.rounds.filter(r=>r.setId!=id);if(act()&&act().setId==id){db.active=null;T=null}save();render()}
+function delSet(id){db.sets=db.sets.filter(s=>s.id!=id);db.rounds=db.rounds.filter(r=>r.setId!=id);if(act()&&act().setId==id){db.active=null;T=null}if(db.parked)delete db.parked[id];save();render()}
 function addTo(sid,pid){if(!pid)return;const s=setOf(sid);if(!s.ids.includes(pid))s.ids.push(pid);save();render()}
 function rmFrom(sid,pid){const s=setOf(sid);s.ids=s.ids.filter(x=>x!=pid);save();render()}
 // ---------- library ----------
@@ -283,7 +286,7 @@ function sumV(){const R=lastR,s=setOf(R.setId),p=db.rounds.find(r=>r.setId==R.se
 const slow=Object.entries(R.res).sort((a,b)=>b[1].t-a[1].t).slice(0,3).map(([id,r])=>`${esc(pz(id)?.title||'?')} (${fmt(r.t)})`).join(', ');
 return`<h1>Cycle ${R.n} complete <span class="mut" style="font-size:14px">${esc(s?.name)}</span></h1><div class="grid st">${[['Total time',fmt(R.total)],['Solved',`${R.solved}/${R.count}`],['Mistakes',R.mistakes],['Avg / puzzle',fmt(R.avg)],['Accuracy',pct(R.clean/R.count)]].map(([k,v])=>`<div class="card"><span class="mut">${k}</span><b>${v}</b></div>`).join('')}</div>
 <div class="card">${p?`<div>Vs cycle ${p.n}: time ${dl((R.total-p.total)/p.total*100)} (${fmt(p.total)} → ${fmt(R.total)})</div><div>Mistakes ${p.mistakes} → ${R.mistakes} · Accuracy ${pct(p.clean/p.count)} → ${pct(R.clean/R.count)}</div>`:'First cycle — this is your baseline.'}${R.total<=bt&&p?'<div class="ok"><b>New best time!</b></div>':''}<div class="mut">Slowest: ${slow}</div></div>${cycNote(R,p)}
-<div class="row">${s?`<button class="pri" onclick="startRound('${s.id}')">Start cycle ${R.n+1}</button>`:''}<button onclick="hs='${R.setId}';go('hist')">History</button><button onclick="go('dash')">Dashboard</button></div>`}
+<div class="row">${s?`<button class="pri" onclick="openSet('${s.id}')">Start cycle ${R.n+1}</button>`:''}<button onclick="hs='${R.setId}';go('hist')">History</button><button onclick="go('dash')">Dashboard</button></div>`}
 setInterval(()=>{const now=Date.now(),a=act();if(view=='train'&&a&&T&&T.state=='play'&&!a.paused){a.res[T.pid].t+=now-last;dayRec(a).ms+=now-last;const e=$('#tm');if(e){e.textContent=fmt(a.res[T.pid].t);$('#tt').textContent=fmt(sumT())}if(++tk%5==0)store()}last=now},200);
 document.addEventListener('visibilitychange',()=>{const a=act();if(document.hidden&&a&&!a.paused){a.paused=true;save()}else if(!document.hidden&&view=='train')render()});
 // ---------- history ----------
@@ -321,12 +324,12 @@ else if(changed&&dirty){db.sets=uni(db.sets,r.sets||[]).map(q=>{const o=db.sets.
 else if(dirty)await pushLib()}catch(e){setC('Library sync error: '+(e.message||e),1)}}
 // personal progress (private per account)
 async function push(){if(!sb||!user)return;if(syncing){sched();return}syncing=true;setC('Syncing…');const snap=db.mtime;
-try{const{error}=await sb.from('user_data').upsert({user_id:user.id,data:{rounds:db.rounds,active:db.active,mtime:snap},updated_at:new Date().toISOString()});if(error)throw error;meta.last=snap;meta.uid=user.id;saveMeta();
+try{const{error}=await sb.from('user_data').upsert({user_id:user.id,data:{rounds:db.rounds,active:db.active,parked:db.parked||{},mtime:snap},updated_at:new Date().toISOString()});if(error)throw error;meta.last=snap;meta.uid=user.id;saveMeta();
 if(isAdmin&&(db.lmtime||0)!==(meta.llast||0))await pushLib();setC('Synced '+tm())}catch(e){setC('Sync error: '+(e.message||e),1)}
 syncing=false;if(db.mtime!==meta.last&&!cs.e)sched()}
-function adopt(r){db.rounds=r.rounds||[];db.active=r.active||null;if(db.active)db.active.paused=true;db.mtime=r.mtime||Date.now();T=null;if(view=='train'||view=='sum')view='dash';store();meta.last=db.mtime;meta.uid=user.id;saveMeta();setC('Synced '+tm());render()}
+function adopt(r){db.rounds=r.rounds||[];db.active=r.active||null;db.parked=r.parked||{};if(db.active)db.active.paused=true;db.mtime=r.mtime||Date.now();T=null;if(view=='train'||view=='sum')view='dash';store();meta.last=db.mtime;meta.uid=user.id;saveMeta();setC('Synced '+tm());render()}
 async function merge(r){db.rounds=uni(db.rounds,r.rounds||[]);[...new Set(db.rounds.map(x=>x.setId))].forEach(id=>db.rounds.filter(x=>x.setId==id).sort((x,y)=>x.date-y.date).forEach((x,i)=>x.n=i+1));
-db.active=db.active||r.active||null;if(db.active)db.active.paused=true;db.mtime=Date.now();T=null;if(view=='train'||view=='sum')view='dash';store();await push();render()}
+db.active=db.active||r.active||null;db.parked=Object.assign({},r.parked||{},db.parked||{});if(db.active)db.active.paused=true;db.mtime=Date.now();T=null;if(view=='train'||view=='sum')view='dash';store();await push();render()}
 async function pull(){if(!sb||!user||syncing)return;setC('Syncing…');
 try{const{data:row,error}=await sb.from('user_data').select('data').eq('user_id',user.id).maybeSingle();if(error)throw error;const r=row&&row.data;
 if(!r){await push();return}
