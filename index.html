@@ -124,6 +124,15 @@ h2 button{font-size:14px;vertical-align:middle;margin-left:6px}
 #app.enter>*{animation:rise .42s cubic-bezier(.2,.8,.2,1) both}
 #app.enter>*:nth-child(2){animation-delay:.06s}#app.enter>*:nth-child(3){animation-delay:.12s}#app.enter>*:nth-child(4){animation-delay:.18s}#app.enter>*:nth-child(5){animation-delay:.24s}#app.enter>*:nth-child(n+6){animation-delay:.3s}
 .tags .card.wt{padding-top:38px}
+/* customizer */
+.bmb{position:fixed;inset:0;background:rgba(10,20,15,.62);z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.bmc{--tx:#2B211B;--mu:#5A5648;color:#2B211B;background:#F4F2EA;border-radius:18px;padding:20px;max-width:780px;width:100%;max-height:92vh;overflow:auto;box-shadow:6px 8px 0 rgba(20,35,28,.4);animation:rise .3s cubic-bezier(.2,.8,.2,1) both}
+.bmp{max-width:300px;margin:14px auto 18px}
+.swg{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;margin:8px 0 18px}
+.sw{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 6px;font-size:13px}
+.sw.on{outline:3px solid #F26B1D;outline-offset:2px}
+.bsw{width:64px;height:64px;border-radius:6px;border:1px solid rgba(0,0,0,.25);background:conic-gradient(var(--a) 25%,var(--b) 0 50%,var(--a) 0 75%,var(--b) 0) 0 0/32px 32px}
+.psw{display:flex;align-items:center;justify-content:center;background:#CFD5C8;border-radius:8px;width:100%;height:50px}.psw img{width:33px;height:33px}
 </style></head><body><div id="nav"></div><div id="app"></div>
 <script>
 const $=s=>document.querySelector(s),K='woodpecker.v1',START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -144,9 +153,10 @@ if(!db.seeded&&!db.puzzles.length){db.seeded=1;db.puzzles=[
 db.sets=[{id:'set1',name:'Starter set',ids:['s1','s2','s3']}];store()}
 if(db.active)db.active.paused=true;if(!db.lh)db.lh=hsh(JSON.stringify([db.puzzles,db.sets]));
 // ---------- assets (Lichess cburnett pieces; run scripts/download-assets.sh) ----------
-const PB='https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/',PEXT='svg',BOARD_IMG='';  // BOARD_IMG e.g. 'assets/board/brown.png'
-const pcImg=p=>`<img class="pc" src="${PB}${p==p.toUpperCase()?'w':'b'}${p.toUpperCase()}.${PEXT}" alt="${p}" draggable="false" onerror="pcFail(this,'${p}')">`;
-function pcFail(e,p){e.onerror=null;const s=document.createElement('span');s.className=p==p.toUpperCase()?'w':'b';s.textContent=G[p.toUpperCase()]+'\uFE0E';e.replaceWith(s)}
+const PBASE='https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/',PEXT='svg',BOARD_IMG='';
+const pcSrc=(p,set)=>PBASE+set+'/'+(p==p.toUpperCase()?'w':'b')+p.toUpperCase()+'.'+PEXT;  // BOARD_IMG e.g. 'assets/board/brown.png'
+const pcImg=p=>`<img class="pc" src="${pcSrc(p,pref.pieces||'cburnett')}" alt="${p}" draggable="false" onerror="pcFail(this,'${p}')">`;
+function pcFail(e,p){const set=pref.pieces||'cburnett';if(!e.dataset.fb&&set!='cburnett'){e.dataset.fb=1;e.src=pcSrc(p,'cburnett');return}e.onerror=null;const s=document.createElement('span');s.className=p==p.toUpperCase()?'w':'b';s.textContent=G[p.toUpperCase()]+'\uFE0E';e.replaceWith(s)}
 if(BOARD_IMG){document.body.classList.add('bi');document.documentElement.style.setProperty('--boardimg',`url(${BOARD_IMG})`)}
 // ---------- board ----------
 const grid=f=>f.split(' ')[0].split('/').map(r=>{const o=[];for(const c of r){if(/\d/.test(c))for(let i=0;i<+c;i++)o.push('');else o.push(c)}return o});
@@ -190,7 +200,7 @@ let view='dash',pend=null,hs=null,E=null,T=null,lastR=null,ren=null,last=Date.no
 const cf=(k,fn)=>{if(pend===k){pend=null;fn()}else{pend=k;render();setTimeout(()=>{if(pend===k){pend=null;render()}},3000)}};
 const cb=(k,fn,l='Delete')=>`<button class="dg" onclick="cf('${k}',()=>${fn})">${pend==k?'Confirm?':l}</button>`;
 function go(v){if(v=='create'&&!canEdit())v='dash';if(v=='create'&&(!E||E.id))newE();view=v;render();enter()}
-function render(){if(view=='create'&&!canEdit())view='dash';$('#nav').innerHTML=[['dash','Dashboard'],['sets','Puzzle Sets'],['lib','Puzzle Library'],['create','Create Puzzle'],['hist','Training History']].filter(x=>x[0]!='create'||canEdit()).map(([k,n])=>`<button class="${view==k||(k=='dash'&&(view=='train'||view=='sum'))||(k=='lib'&&view=='pview')?'on':''}" onclick="go('${k}')">${n}</button>`).join('');
+function render(){if(view=='create'&&!canEdit())view='dash';$('#nav').innerHTML=[['dash','Dashboard'],['sets','Puzzle Sets'],['lib','Puzzle Library'],['create','Create Puzzle'],['hist','Training History'],['board','Customize Board']].filter(x=>x[0]!='create'||canEdit()).map(([k,n])=>`<button class="${view==k||(k=='dash'&&(view=='train'||view=='sum'))||(k=='lib'&&view=='pview')?'on':''}" onclick="${k=='board'?'boardModal()':`go('${k}')`}">${n}</button>`).join('');
 $('#nav').innerHTML+=`${storeFail?'<span class="bad" style="align-self:center;font-size:13px">⚠ Browser storage full — export a backup</span>':''}<span class="sp"></span><span class="mut" id="cl" style="align-self:center;font-size:13px;cursor:pointer;padding:0 8px" onclick="go('dash')">${cloudLbl()}</span>`;onSq=onDrop=canDrag=shp=rd=null;$('#app').innerHTML=views[view]();if(view=='create')drawEd();countUp()}
 const startBtn=q=>{const a=act(),pk=db.parked&&db.parked[q.id],x=a&&a.setId==q.id?a:pk;if(!q.ids.length)return'<button disabled>Empty set</button>';
 return x?`<button class="pri" onclick="openSet('${q.id}')">Resume cycle (${x.idx+1}/${x.order.length})</button>`:`<button class="pri" onclick="openSet('${q.id}')">Start cycle ${roundsOf(q.id).length+1}</button>`};
@@ -219,6 +229,20 @@ return`<div class="wd tags">
 <div class="card wt"><div class="wl">Speed · ${esc(q.name)}</div><div class="wn">${best!=null?fmt(best):'—'}</div>${imp!=null?`<div class="${imp<=0?'ok':'bad'}"><b>${imp<=0?'▼':'▲'} ${Math.abs(imp).toFixed(0)}%</b> since cycle 1</div>`:''}${sp}</div>
 <div class="card wt"><div class="wl">Cycles</div><div class="wn"><b data-count="${rs.length}">${rs.length}</b> <small>of 7</small></div><div class="wk">${[...Array(7)].map((_,i)=>`<i class="pg big ${i<rs.length?'l3':'l0'}" style="--i:${i*8}"></i>`).join('')}</div></div>
 <div class="card wt wide"><div class="wl">Last 15 weeks · ${tot} puzzles</div><div class="heat">${cells.join('')}</div></div></div>`}
+// ---------- board & piece customizer ----------
+const BOARDS=[['orange','White & Orange','#FFFFFF','#F28A2E'],['green','Green','#EEEED2','#769656'],['brown','Brown','#F0D9B5','#B58863'],['ice','Ice Blue','#DEE3E6','#8CA2AD'],['walnut','Walnut','#C9A26B','#6B4226'],['purple','Purple','#EFEEF4','#8877B7'],['stone','Stone','#E3E3E0','#9B9B96'],['ocean','Ocean','#E6F0F5','#4A8CA6'],['coral','Coral','#F5E6DE','#C9735B'],['graphite','Graphite','#C4C8CF','#6B7280']];
+const SETS=[['cburnett','Classic'],['merida','Merida'],['alpha','Alpha'],['staunty','Staunty'],['cardinal','Cardinal'],['tatiana','Tatiana'],['maestro','Maestro'],['california','California'],['companion','Companion'],['leipzig','Leipzig']];
+function applyBoard(){const b=BOARDS.find(x=>x[0]==pref.board)||BOARDS[0],r=document.documentElement.style;r.setProperty('--lt',b[2]);r.setProperty('--dk',b[3])}
+function bmHTML(){return`<div class="bmb" onclick="bmClose()"><div class="bmc" onclick="event.stopPropagation()"><div class="row"><h2 style="margin:0">Customize board</h2><span class="sp"></span><button class="pri" onclick="bmClose()">Done</button></div>
+<div class="bmp">${bdHTML('r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 1',{})}</div>
+<b>Board</b><div class="swg">${BOARDS.map(b=>`<button class="sw ${pref.board==b[0]?'on':''}" onclick="pickB('${b[0]}')"><span class="bsw" style="--a:${b[2]};--b:${b[3]}"></span>${b[1]}</button>`).join('')}</div>
+<b>Pieces</b><div class="swg">${SETS.map(x=>`<button class="sw ${pref.pieces==x[0]?'on':''}" onclick="pickP('${x[0]}')"><span class="psw">${['N','k','Q'].map(c=>`<img src="${pcSrc(c,x[0])}" alt="" onerror="this.style.opacity=.15">`).join('')}</span>${x[1]}</button>`).join('')}</div>
+<div class="mut" style="font-size:13px">Piece sets are from the open Lichess collection. If a set's pieces look faded here, it couldn't be loaded and the classic set is used instead.</div></div></div>`}
+function boardModal(){let m=$('#bm');if(!m){m=document.createElement('div');m.id='bm';document.body.appendChild(m)}m.innerHTML=bmHTML()}
+function bmClose(){const m=$('#bm');if(m)m.remove()}
+function pickB(k){setPref('board',k);applyBoard();boardModal()}
+function pickP(k){setPref('pieces',k);boardModal();render()}
+document.addEventListener('keydown',e=>{if(e.key=='Escape')bmClose()});
 function heroHTML(){const a=act(),pk=Object.values(db.parked||{}),x=a||pk[0],q=x?setOf(x.setId):db.sets[0];if(!q)return'<h1>Dashboard</h1>';
 const rs=roundsOf(q.id),n=rs.length+1,tot=x?x.order.length:q.ids.length,done=x?Math.min(tot,Math.max(x.idx,x.front||0)):0,pc=tot?done/tot*100:0,pv=rs[rs.length-1],tg=pv&&pv.span?Math.max(1,Math.ceil(pv.span/2)):0;
 const td=new Date().toLocaleDateString('en-CA');let dn=0,ms=0;[...db.rounds.map(r=>r.days),a&&a.days,...pk.map(y=>y.days)].forEach(d=>{const e=d&&d[td];if(e){dn+=e.n||0;ms+=e.ms||0}});
@@ -360,7 +384,7 @@ function resume(){loadPuz();if(!act())return;act().paused=false;last=Date.now();
 function loadPuz(){const a=act();a.order=a.order.filter(pz);if(!a.order.length){db.active=null;save();return go('dash')}if(a.idx>=a.order.length)return finish();
 const puz=pz(a.order[a.idx]),g=new Chess(puz.fen);a.res[puz.id]=a.res[puz.id]||{t:0,m:0,h:0,r:0,ok:0,w:[]};
 T={g,P:{g,sel:null,tg:[]},puz,pid:puz.id,sol:puz.solution,lines:puz.solutions&&puz.solutions.length?puz.solutions:[puz.solution],al:[],ply:0,state:'play',flip:g.turn()=='b',last:null,hint:null,bad:null,busy:0,msg:'',ar:[],rev:a.idx<(a.front||0)};recalc()}
-let pref={auto:false,fen:false,goal:20};try{Object.assign(pref,JSON.parse(localStorage.getItem('woodpecker.prefs')))}catch(e){}
+let pref={auto:false,fen:false,goal:20,board:'orange',pieces:'cburnett'};try{Object.assign(pref,JSON.parse(localStorage.getItem('woodpecker.prefs')))}catch(e){}
 function setPref(k,v){pref[k]=v;try{localStorage.setItem('woodpecker.prefs',JSON.stringify(pref))}catch(e){}if(k=='fen'||k=='goal')render()}
 function copyTxt(b,t){const o=b.textContent,ok=()=>{b.textContent='Copied ✓';setTimeout(()=>{b.textContent=o},1200)},fb=()=>{const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();try{document.execCommand('copy');ok()}catch(e){}x.remove()};try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}}
 document.addEventListener('keydown',e=>{if(e.key=='Enter'&&view=='train'&&T&&(T.state=='solved'||T.state=='revealed')&&!/INPUT|TEXTAREA|SELECT|BUTTON|^A$/.test(e.target.tagName))next()});
@@ -494,5 +518,5 @@ if(!sb)return h+`<div class="bad">${esc(cs.m||'Supabase unavailable (check your 
 if(!user)return h+`<div class="mut">Optional: sign in to sync your training history across devices. Without an account your progress stays in this browser.</div><div class="row"><input id="em" type="email" placeholder="Email" autocomplete="email"><input id="pw" type="password" placeholder="Password (6+ chars)" autocomplete="current-password"></div><div class="row"><button class="pri" onclick="auth('in')">Sign in</button><button onclick="auth('up')">Create account</button>${SB_URL?'':'<button class="lk" onclick="sbReset()">change project</button>'}</div><div id="am" class="mut"></div></div>`;
 return h+`<div class="row"><b>☁ ${esc(user.email)}</b> ${isAdmin?'<b class="ok">Admin</b>':''}<span class="sp"></span><span id="cm" class="${cs.e?'bad':'mut'}">${esc(cs.m)}</span></div><div class="row"><button class="pri" onclick="syncNow()">Sync now</button><button onclick="sbOut()">Sign out</button></div><div class="mut">${isAdmin?'Your puzzle and set edits are published to everyone. Your training history is private to you.':'Your training history syncs to your account. Puzzles and sets are managed by the owner.'}</div></div>`}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pt){clearTimeout(pt);pt=null;push()}}else if(view!='train'&&view!='create')boot()});
-const views={pview:pvV,dash,sets:setsV,lib,create:createV,hist,train:trainV,sum:sumV};render();enter();sbInit();
+const views={pview:pvV,dash,sets:setsV,lib,create:createV,hist,train:trainV,sum:sumV};applyBoard();render();enter();sbInit();
 </script></body></html>
