@@ -105,6 +105,25 @@ h2 button{font-size:14px;vertical-align:middle;margin-left:6px}
 .po>div{background:#F4F2EA}
 .tick.x{background:#B23A12}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* widgets + motion */
+.wd{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px;margin:0 0 28px}.wd .wide{grid-column:1/-1}
+.wl{color:var(--mu);font-weight:700;margin-bottom:6px}
+.wn{font-family:var(--fl);font-size:44px;line-height:1.05}.wn small{font-family:var(--ff);font-size:16px;font-weight:700;color:var(--mu)}
+.wk{display:flex;gap:7px;margin-top:12px}
+.pg{display:block;width:14px;height:14px;border-radius:50%;background:rgba(43,33,27,.14);box-shadow:inset 0 2px 3px rgba(0,0,0,.3);animation:pop .45s cubic-bezier(.3,1.7,.5,1) both;animation-delay:calc(var(--i,0)*8ms)}
+.wk .pg{width:20px;height:20px}.pg.big{width:24px;height:24px}
+.pg.l1{background:#F8BF98;box-shadow:none}.pg.l2{background:#F69858;box-shadow:none}.pg.l3{background:#F26B1D;box-shadow:inset 0 -2px 0 rgba(0,0,0,.2)}.pg.l4{background:#C84A08;box-shadow:inset 0 -2px 0 rgba(0,0,0,.3)}
+.heat{display:grid;grid-template-rows:repeat(7,auto);grid-auto-flow:column;grid-auto-columns:minmax(14px,1fr);gap:7px;padding:4px 2px 8px}.heat .pg{width:100%;max-width:26px;height:auto;aspect-ratio:1;justify-self:center}
+.ringw{position:relative;width:96px;height:96px;margin:2px 0 8px}.ring{width:96px;height:96px;transform:rotate(-90deg)}
+.rt{fill:none;stroke:rgba(43,33,27,.14);stroke-width:9}.rf{fill:none;stroke:#F26B1D;stroke-width:9;stroke-linecap:round;animation:ring 1s cubic-bezier(.2,.8,.2,1) both}
+.ringn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--fl);font-size:28px}
+.spark{width:100%;max-width:200px;height:auto;margin-top:8px}.spark path{fill:none;stroke:#F26B1D;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;animation:draw 1.1s .2s ease-out both}.spark circle{fill:#2B211B}
+@keyframes pop{from{transform:scale(0)}}@keyframes ring{from{stroke-dasharray:0 213.6}}@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@media(max-width:560px){.wd{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.wd .wt{min-width:0}.heat{gap:4px;grid-auto-columns:minmax(8px,1fr)}.wk{gap:4px}.wk .pg,.pg.big{width:17px;height:17px}.wn{font-size:32px}.tags .card.wt{padding:36px 12px 12px}.ringw,.ring{width:84px;height:84px}}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+#app.enter>*{animation:rise .42s cubic-bezier(.2,.8,.2,1) both}
+#app.enter>*:nth-child(2){animation-delay:.06s}#app.enter>*:nth-child(3){animation-delay:.12s}#app.enter>*:nth-child(4){animation-delay:.18s}#app.enter>*:nth-child(5){animation-delay:.24s}#app.enter>*:nth-child(n+6){animation-delay:.3s}
+.tags .card.wt{padding-top:38px}
 </style></head><body><div id="nav"></div><div id="app"></div>
 <script>
 const $=s=>document.querySelector(s),K='woodpecker.v1',START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -170,21 +189,43 @@ function promo(p,w){const P=w=='t'?T.P:w=='v'?PV.P:E.rec.P,{from,to}=P.pr;P.pr=n
 let view='dash',pend=null,hs=null,E=null,T=null,lastR=null,ren=null,last=Date.now(),tk=0;
 const cf=(k,fn)=>{if(pend===k){pend=null;fn()}else{pend=k;render();setTimeout(()=>{if(pend===k){pend=null;render()}},3000)}};
 const cb=(k,fn,l='Delete')=>`<button class="dg" onclick="cf('${k}',()=>${fn})">${pend==k?'Confirm?':l}</button>`;
-function go(v){if(v=='create'&&!canEdit())v='dash';if(v=='create'&&(!E||E.id))newE();view=v;render()}
+function go(v){if(v=='create'&&!canEdit())v='dash';if(v=='create'&&(!E||E.id))newE();view=v;render();enter()}
 function render(){if(view=='create'&&!canEdit())view='dash';$('#nav').innerHTML=[['dash','Dashboard'],['sets','Puzzle Sets'],['lib','Puzzle Library'],['create','Create Puzzle'],['hist','Training History']].filter(x=>x[0]!='create'||canEdit()).map(([k,n])=>`<button class="${view==k||(k=='dash'&&(view=='train'||view=='sum'))||(k=='lib'&&view=='pview')?'on':''}" onclick="go('${k}')">${n}</button>`).join('');
-$('#nav').innerHTML+=`${storeFail?'<span class="bad" style="align-self:center;font-size:13px">⚠ Browser storage full — export a backup</span>':''}<span class="sp"></span><span class="mut" id="cl" style="align-self:center;font-size:13px;cursor:pointer;padding:0 8px" onclick="go('dash')">${cloudLbl()}</span>`;onSq=onDrop=canDrag=shp=rd=null;$('#app').innerHTML=views[view]();if(view=='create')drawEd()}
+$('#nav').innerHTML+=`${storeFail?'<span class="bad" style="align-self:center;font-size:13px">⚠ Browser storage full — export a backup</span>':''}<span class="sp"></span><span class="mut" id="cl" style="align-self:center;font-size:13px;cursor:pointer;padding:0 8px" onclick="go('dash')">${cloudLbl()}</span>`;onSq=onDrop=canDrag=shp=rd=null;$('#app').innerHTML=views[view]();if(view=='create')drawEd();countUp()}
 const startBtn=q=>{const a=act(),pk=db.parked&&db.parked[q.id],x=a&&a.setId==q.id?a:pk;if(!q.ids.length)return'<button disabled>Empty set</button>';
 return x?`<button class="pri" onclick="openSet('${q.id}')">Resume cycle (${x.idx+1}/${x.order.length})</button>`:`<button class="pri" onclick="openSet('${q.id}')">Start cycle ${roundsOf(q.id).length+1}</button>`};
 function openSet(id){const a=act();if(a&&a.setId==id)return resume();if(a){a.paused=true;db.parked=db.parked||{};db.parked[a.setId]=a;db.active=null;T=null}
 const pk=db.parked&&db.parked[id];if(pk){db.active=pk;delete db.parked[id];save();return resume()}startRound(id)}
 // ---------- dashboard ----------
+// ---------- widgets & motion ----------
+const RM=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,dkey=d=>d.toLocaleDateString('en-CA');
+function enter(){const a=$('#app');a.classList.remove('enter');void a.offsetWidth;a.classList.add('enter');clearTimeout(enter.t);enter.t=setTimeout(()=>a.classList.remove('enter'),800)}
+function countUp(){if(RM())return;document.querySelectorAll('[data-count]').forEach(e=>{const t=+e.dataset.count,t0=performance.now();(function f(n){const k=Math.min(1,(n-t0)/800);e.textContent=Math.round(t*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(f)})(t0)})}
+function confetti(){if(RM())return;const c=document.createElement('canvas');c.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60';document.body.appendChild(c);const x=c.getContext('2d'),W=c.width=innerWidth,H=c.height=innerHeight,cl=['#F26B1D','#F2C94C','#5F7A6B','#F4F2EA','#3A2F27'];
+const ps=Array.from({length:150},()=>({x:W/2+(Math.random()-.5)*W*.3,y:H*.35,vx:(Math.random()-.5)*15,vy:-Math.random()*13-4,r:3+Math.random()*5,c:cl[Math.random()*cl.length|0]}));let t=0;
+(function f(){x.clearRect(0,0,W,H);ps.forEach(p=>{p.vy+=.32;p.x+=p.vx;p.y+=p.vy;p.vx*=.99;x.globalAlpha=Math.max(0,1-t/150);x.fillStyle=p.c;x.beginPath();x.arc(p.x,p.y,p.r,0,7);x.fill()});if(++t<150)requestAnimationFrame(f);else c.remove()})()}
+function dayMap(){const m={},add=d=>{for(const k in d||{}){const e=d[k];m[k]=m[k]||{n:0,ms:0};m[k].n+=e.n||0;m[k].ms+=e.ms||0}};db.rounds.forEach(r=>add(r.days));const a=act();if(a)add(a.days);Object.values(db.parked||{}).forEach(x=>add(x.days));return m}
+function widgetsHTML(){const a=act(),pk=Object.values(db.parked||{}),x=a||pk[0],q=x?setOf(x.setId):db.sets[0];if(!q)return'';
+const m=dayMap(),today=new Date(),tn=(m[dkey(today)]||{}).n||0,goal=pref.goal||20,pc=Math.min(1,tn/goal),on=d=>((m[dkey(d)]||{}).n||0)>0;
+let st=0,d=new Date();if(!on(d))d.setDate(d.getDate()-1);while(on(d)){st++;d.setDate(d.getDate()-1)}
+const wk=[...Array(7)].map((_,i)=>{const e=new Date();e.setDate(e.getDate()-6+i);return`<i class="pg ${on(e)?'l3':'l0'}" style="--i:${i*9}" title="${e.toLocaleDateString(undefined,{weekday:'long'})}"></i>`}).join('');
+const rs=roundsOf(q.id),ts=rs.map(r=>r.total),best=ts.length?Math.min(...ts):null,imp=ts.length>1?(ts[ts.length-1]-ts[0])/ts[0]*100:null;
+const sp=ts.length>1?(()=>{const W=170,H=46,mx=Math.max(...ts),mn=Math.min(...ts),X=i=>6+i*(W-12)/(ts.length-1),Y=v=>H-6-(v-mn)/((mx-mn)||1)*(H-12);return`<svg viewBox="0 0 ${W} ${H}" class="spark"><path pathLength="1" d="M${ts.map((v,i)=>X(i)+','+Y(v)).join(' L')}"/>${ts.map((v,i)=>`<circle cx="${X(i)}" cy="${Y(v)}" r="3"/>`).join('')}</svg>`})():'<div class="mut">Finish two cycles to see your trend.</div>';
+const dow=today.getDay(),st0=new Date();st0.setDate(st0.getDate()-(14*7+dow));let tot=0;const cells=[];
+for(let i=0;i<=14*7+dow;i++){const e=new Date(st0);e.setDate(st0.getDate()+i);const n=(m[dkey(e)]||{}).n||0;tot+=n;cells.push(`<i class="pg l${n?n>=25?4:n>=10?3:n>=5?2:1:0}" style="--i:${i}" title="${e.toLocaleDateString(undefined,{month:'short',day:'numeric'})}: ${n} puzzle${n==1?'':'s'}"></i>`)}
+return`<div class="wd tags">
+<div class="card wt"><div class="wl">Streak</div><div class="wn"><b data-count="${st}">${st}</b> <small>day${st==1?'':'s'}</small></div><div class="wk">${wk}</div></div>
+<div class="card wt"><div class="wl">Today</div><div class="ringw"><svg viewBox="0 0 84 84" class="ring"><circle cx="42" cy="42" r="34" class="rt"/><circle cx="42" cy="42" r="34" class="rf" style="stroke-dasharray:${(pc*213.6).toFixed(1)} 213.6"/></svg><div class="ringn"><b data-count="${tn}">${tn}</b></div></div><div class="mut">of <button class="lk" onclick="setPref('goal',Math.max(5,${goal}-5))" title="Lower goal">−</button><b>${goal}</b><button class="lk" onclick="setPref('goal',${goal}+5)" title="Raise goal">+</button> puzzles</div></div>
+<div class="card wt"><div class="wl">Speed · ${esc(q.name)}</div><div class="wn">${best!=null?fmt(best):'—'}</div>${imp!=null?`<div class="${imp<=0?'ok':'bad'}"><b>${imp<=0?'▼':'▲'} ${Math.abs(imp).toFixed(0)}%</b> since cycle 1</div>`:''}${sp}</div>
+<div class="card wt"><div class="wl">Cycles</div><div class="wn"><b data-count="${rs.length}">${rs.length}</b> <small>of 7</small></div><div class="wk">${[...Array(7)].map((_,i)=>`<i class="pg big ${i<rs.length?'l3':'l0'}" style="--i:${i*8}"></i>`).join('')}</div></div>
+<div class="card wt wide"><div class="wl">Last 15 weeks · ${tot} puzzles</div><div class="heat">${cells.join('')}</div></div></div>`}
 function heroHTML(){const a=act(),pk=Object.values(db.parked||{}),x=a||pk[0],q=x?setOf(x.setId):db.sets[0];if(!q)return'<h1>Dashboard</h1>';
 const rs=roundsOf(q.id),n=rs.length+1,tot=x?x.order.length:q.ids.length,done=x?Math.min(tot,Math.max(x.idx,x.front||0)):0,pc=tot?done/tot*100:0,pv=rs[rs.length-1],tg=pv&&pv.span?Math.max(1,Math.ceil(pv.span/2)):0;
 const td=new Date().toLocaleDateString('en-CA');let dn=0,ms=0;[...db.rounds.map(r=>r.days),a&&a.days,...pk.map(y=>y.days)].forEach(d=>{const e=d&&d[td];if(e){dn+=e.n||0;ms+=e.ms||0}});
 return`<section class="hero"><div class="hero-top"><div><div class="hero-set">${esc(q.name)}</div><div class="hero-n">Cycle ${n} of 7</div></div><div>${startBtn(q)}</div></div>
 <div class="pegs" role="img" aria-label="${done} of ${tot} puzzles done in this cycle"><i style="width:${pc}%"></i></div>
 <div class="hero-meta"><span><b>${done}</b> of ${tot} puzzles</span><span>${tg?'Target: finish within '+tg+' day'+(tg==1?'':'s'):n==1?'Aim to finish within about four weeks':'Keep the pace'}</span><span>Today: <b>${dn}</b> puzzle${dn==1?'':'s'}, ${Math.round(ms/60000)} min</span></div></section>`}
-function dash(){const a=act();let h=heroHTML();
+function dash(){const a=act();let h=heroHTML()+widgetsHTML();
 [a,...Object.values(db.parked||{})].filter(Boolean).forEach(x=>{h+=`<div class="card ban row">Cycle in progress: <b>${esc(setOf(x.setId)?.name||'(deleted set)')}</b> · puzzle ${x.idx+1}/${x.order.length}<span class="sp"></span><button class="pri" onclick="openSet('${x.setId}')">Resume</button></div>`});
 h+='<h2>Puzzle sets</h2><div class="grid tags">'+(db.sets.map(s=>{const rs=roundsOf(s.id),b=rs.length?Math.min(...rs.map(r=>r.total)):null;return`<div class="card"><b>${esc(s.name)}</b><div class="mut">${s.ids.length} puzzles · ${rs.length} cycles</div><div class="row">Best: <b>${b!=null?fmt(b):'—'}</b></div><div class="mut" style="font-size:13px;margin-bottom:6px">${cycInfo(s.id)}</div>${startBtn(s)}</div>`}).join('')||'<p class="mut">No sets yet — create one under Puzzle Sets.</p>')+'</div><h2>Recent activity</h2><div class="card wrap">';
 const rec=[...db.rounds].sort((a,b)=>b.date-a.date).slice(0,8);
@@ -315,12 +356,12 @@ lastSet=sid;save();$('#bst').innerHTML=`<span class="ok">Imported ${ok} puzzle${
 // ---------- training ----------
 const sumT=()=>Object.values(act().res).reduce((a,r)=>a+r.t,0);
 function startRound(id){db.active={setId:id,order:[...setOf(id).ids],idx:0,res:{},paused:false,start:Date.now(),days:{}};save();resume()}
-function resume(){loadPuz();if(!act())return;act().paused=false;last=Date.now();view='train';render()}
+function resume(){loadPuz();if(!act())return;act().paused=false;last=Date.now();view='train';render();enter()}
 function loadPuz(){const a=act();a.order=a.order.filter(pz);if(!a.order.length){db.active=null;save();return go('dash')}if(a.idx>=a.order.length)return finish();
 const puz=pz(a.order[a.idx]),g=new Chess(puz.fen);a.res[puz.id]=a.res[puz.id]||{t:0,m:0,h:0,r:0,ok:0,w:[]};
 T={g,P:{g,sel:null,tg:[]},puz,pid:puz.id,sol:puz.solution,lines:puz.solutions&&puz.solutions.length?puz.solutions:[puz.solution],al:[],ply:0,state:'play',flip:g.turn()=='b',last:null,hint:null,bad:null,busy:0,msg:'',ar:[],rev:a.idx<(a.front||0)};recalc()}
-let pref={auto:false,fen:false};try{Object.assign(pref,JSON.parse(localStorage.getItem('woodpecker.prefs')))}catch(e){}
-function setPref(k,v){pref[k]=v;try{localStorage.setItem('woodpecker.prefs',JSON.stringify(pref))}catch(e){}if(k=='fen')render()}
+let pref={auto:false,fen:false,goal:20};try{Object.assign(pref,JSON.parse(localStorage.getItem('woodpecker.prefs')))}catch(e){}
+function setPref(k,v){pref[k]=v;try{localStorage.setItem('woodpecker.prefs',JSON.stringify(pref))}catch(e){}if(k=='fen'||k=='goal')render()}
 function copyTxt(b,t){const o=b.textContent,ok=()=>{b.textContent='Copied ✓';setTimeout(()=>{b.textContent=o},1200)},fb=()=>{const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();try{document.execCommand('copy');ok()}catch(e){}x.remove()};try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}}
 document.addEventListener('keydown',e=>{if(e.key=='Enter'&&view=='train'&&T&&(T.state=='solved'||T.state=='revealed')&&!/INPUT|TEXTAREA|SELECT|BUTTON|^A$/.test(e.target.tagName))next()});
 function trainV(){const a=act();if(!a||!T)return'<p>No cycle in progress.</p>';const s=setOf(a.setId),r=a.res[T.pid],n=a.order.length,pl=T.state=='play'&&!T.busy;
@@ -344,7 +385,7 @@ function tRestart(){T.g=new Chess(T.puz.fen);T.P={g:T.g,sel:null,tg:[]};T.ply=0;
 let PV=null;
 const pvAl=t=>{const h=t.g.history();t.al=t.lines.map((l,i)=>i).filter(i=>h.every((x,k)=>norm(t.lines[i][k]||'')==norm(x)))};
 function openPuz(id){const q=pz(id);if(!q)return;const g=new Chess(q.fen),lines=q.solutions&&q.solutions.length?q.solutions:[q.solution];
-PV={p:q,g,P:{g,sel:null,tg:[]},lines,al:lines.map((_,i)=>i),ply:0,flip:g.turn()=='b',state:'play',last:null,ok:null,bad:null,hint:null,busy:0,msg:'',ar:[],tok:0};view='pview';render()}
+PV={p:q,g,P:{g,sel:null,tg:[]},lines,al:lines.map((_,i)=>i),ply:0,flip:g.turn()=='b',state:'play',last:null,ok:null,bad:null,hint:null,busy:0,msg:'',ar:[],tok:0};view='pview';render();enter()}
 function pvV(){if(!PV){view='lib';return lib()}const t=PV,pl=t.state=='play'&&!t.busy;shp=t;rd=render;
 onSq=q=>{if(t.busy||t.state!='play')return;const x=pick(t.P,q);if(x==='pr'||!x)render();else pvAttempt(x.from,x.to)};
 canDrag=q=>!t.busy&&t.state=='play'&&t.g.moves({square:q}).length>0;
@@ -378,7 +419,7 @@ const iv=setInterval(()=>{if(T!==t||t.ply>=ln.length)return clearInterval(iv);co
 function next(){const a=act();if(T&&T.rev){a.idx++;loadPuz();render();return}dayRec(a).n++;a.idx++;a.front=Math.max(a.front||0,a.idx);save();if(a.idx>=a.order.length)return finish();loadPuz();render()}
 function finish(){const a=act(),rs=Object.values(a.res),n=a.order.length,tot=rs.reduce((x,r)=>x+r.t,0),sm=k=>rs.reduce((x,r)=>x+r[k],0);
 const R={id:uid(),setId:a.setId,n:roundsOf(a.setId).length+1,date:Date.now(),span:spanDays(a.start||Date.now(),Date.now()),days:a.days||{},total:tot,count:n,solved:rs.filter(r=>r.ok&&!r.r).length,clean:rs.filter(r=>r.ok&&!r.r&&!r.m).length,mistakes:sm('m'),hints:sm('h'),reveals:sm('r'),avg:tot/n,res:a.res};
-db.rounds.push(R);db.active=null;T=null;save();lastR=R;view='sum';render()}
+db.rounds.push(R);db.active=null;T=null;save();lastR=R;view='sum';render();enter();confetti()}
 const dl=d=>`<b class="${d<=0?'ok':'bad'}">${d<=0?'▼':'▲'} ${Math.abs(d).toFixed(1)}%</b>`;
 const dayRec=a=>{const k=new Date().toLocaleDateString('en-CA');a.days=a.days||{};return a.days[k]=a.days[k]||{ms:0,n:0}};
 const spanDays=(x,y)=>{const a=new Date(x),b=new Date(y);a.setHours(0,0,0,0);b.setHours(0,0,0,0);return Math.round((b-a)/864e5)+1};
@@ -453,5 +494,5 @@ if(!sb)return h+`<div class="bad">${esc(cs.m||'Supabase unavailable (check your 
 if(!user)return h+`<div class="mut">Optional: sign in to sync your training history across devices. Without an account your progress stays in this browser.</div><div class="row"><input id="em" type="email" placeholder="Email" autocomplete="email"><input id="pw" type="password" placeholder="Password (6+ chars)" autocomplete="current-password"></div><div class="row"><button class="pri" onclick="auth('in')">Sign in</button><button onclick="auth('up')">Create account</button>${SB_URL?'':'<button class="lk" onclick="sbReset()">change project</button>'}</div><div id="am" class="mut"></div></div>`;
 return h+`<div class="row"><b>☁ ${esc(user.email)}</b> ${isAdmin?'<b class="ok">Admin</b>':''}<span class="sp"></span><span id="cm" class="${cs.e?'bad':'mut'}">${esc(cs.m)}</span></div><div class="row"><button class="pri" onclick="syncNow()">Sync now</button><button onclick="sbOut()">Sign out</button></div><div class="mut">${isAdmin?'Your puzzle and set edits are published to everyone. Your training history is private to you.':'Your training history syncs to your account. Puzzles and sets are managed by the owner.'}</div></div>`}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pt){clearTimeout(pt);pt=null;push()}}else if(view!='train'&&view!='create')boot()});
-const views={pview:pvV,dash,sets:setsV,lib,create:createV,hist,train:trainV,sum:sumV};render();sbInit();
+const views={pview:pvV,dash,sets:setsV,lib,create:createV,hist,train:trainV,sum:sumV};render();enter();sbInit();
 </script></body></html>
