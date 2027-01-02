@@ -134,6 +134,11 @@ h2 button{font-size:14px;vertical-align:middle;margin-left:6px}
 .bsw{width:64px;height:64px;border-radius:6px;border:1px solid rgba(0,0,0,.25);background:conic-gradient(var(--a) 25%,var(--b) 0 50%,var(--a) 0 75%,var(--b) 0) 0 0/32px 32px}
 .psw{display:flex;align-items:center;justify-content:center;background:#CFD5C8;border-radius:8px;width:100%;height:50px}.psw img{width:33px;height:33px}
 html,body,#app{overflow-anchor:none}
+.sbar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:14px 2px 8px;min-height:46px}
+.smsg{flex:1 1 150px;font-size:17px;line-height:1.3}.smsg.ok{color:var(--ok)}.smsg.bad{color:var(--bad)}
+.tmr{font-size:17px}.nb{font-size:17px;padding:11px 18px}
+.acts{margin-top:4px}.ph{font-size:28px;margin:0 0 10px}.stats{gap:6px 16px}
+@media(max-width:820px){.acts button{padding:7px 11px}.ph{font-size:24px}}
 </style></head><body><div id="nav"></div><div id="app"></div>
 <script>
 const $=s=>document.querySelector(s),K='woodpecker.v1',START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -238,12 +243,26 @@ function bmHTML(){return`<div class="bmb" onclick="bmClose()"><div class="bmc" o
 <div class="bmp">${bdHTML('r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 1',{})}</div>
 <b>Board</b><div class="swg">${BOARDS.map(b=>`<button class="sw ${pref.board==b[0]?'on':''}" onclick="pickB('${b[0]}')"><span class="bsw" style="--a:${b[2]};--b:${b[3]}"></span>${b[1]}</button>`).join('')}</div>
 <b>Pieces</b><div class="swg">${SETS.map(x=>`<button class="sw ${pref.pieces==x[0]?'on':''}" onclick="pickP('${x[0]}')"><span class="psw">${['N','k','Q'].map(c=>`<img src="${pcSrc(c,x[0])}" alt="" onerror="this.style.opacity=.15">`).join('')}</span>${x[1]}</button>`).join('')}</div>
+<label class="ck"><input type="checkbox" ${pref.sound!==false?'checked':''} onchange="setPref('sound',this.checked);if(this.checked)snd('move')"> Move sounds</label>
 <div class="mut" style="font-size:13px">Piece sets are from the open Lichess collection. If a set's pieces look faded here, it couldn't be loaded and the classic set is used instead.</div></div></div>`}
 function boardModal(){let m=$('#bm');if(!m){m=document.createElement('div');m.id='bm';document.body.appendChild(m)}m.innerHTML=bmHTML()}
 function bmClose(){const m=$('#bm');if(m)m.remove()}
 function pickB(k){setPref('board',k);applyBoard();boardModal()}
 function pickP(k){setPref('pieces',k);boardModal();render()}
 document.addEventListener('keydown',e=>{if(e.key=='Escape')bmClose()});
+// ---------- sounds (synthesized, no files) ----------
+let AC=null,MG=null;
+function tone(f,t0,d,type,g,f2){const o=AC.createOscillator(),v=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t0+d);v.gain.setValueAtTime(g,t0);v.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(v);v.connect(MG);o.start(t0);o.stop(t0+d+.03)}
+function hit(t0,d,f,q,g){const n=Math.floor(AC.sampleRate*d),b=AC.createBuffer(1,n,AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=Math.random()*2-1;const sr=AC.createBufferSource(),fl=AC.createBiquadFilter(),v=AC.createGain();sr.buffer=b;fl.type='bandpass';fl.frequency.value=f;fl.Q.value=q;v.gain.setValueAtTime(g,t0);v.gain.exponentialRampToValueAtTime(.001,t0+d);sr.connect(fl);fl.connect(v);v.connect(MG);sr.start(t0)}
+function snd(k){if(pref.sound===false)return;try{if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();MG=AC.createGain();MG.gain.value=.7;MG.connect(AC.destination)}if(AC.state=='suspended')AC.resume();const t=AC.currentTime+.01,mv=x=>{hit(x,.07,1700,1.1,.9);tone(150,x,.08,'sine',.5,85)};
+if(k=='move')mv(t);
+else if(k=='capture'){hit(t,.11,1200,.8,1.2);tone(120,t,.11,'sine',.6,65);hit(t+.03,.06,2300,1.5,.5)}
+else if(k=='castle'){mv(t);mv(t+.11)}
+else if(k=='check'){mv(t);tone(880,t+.07,.18,'triangle',.2)}
+else if(k=='wrong')tone(180,t,.28,'sawtooth',.16,80);
+else if(k=='solved')[523,659,784].forEach((f,i)=>tone(f,t+i*.09,.24,'triangle',.24));
+else if(k=='done')[523,659,784,1047,1319].forEach((f,i)=>tone(f,t+i*.11,.32,'triangle',.26))}catch(e){}}
+function moveSnd(m){if(!m)return;const f=m.flags||'';snd(/[+#]/.test(m.san)?'check':/[kq]/.test(f)?'castle':/[ce]/.test(f)?'capture':'move')}
 function heroHTML(){const a=act(),pk=Object.values(db.parked||{}),x=a||pk[0],q=x?setOf(x.setId):db.sets[0];if(!q)return'<h1>Dashboard</h1>';
 const rs=roundsOf(q.id),n=rs.length+1,tot=x?x.order.length:q.ids.length,done=x?Math.min(tot,Math.max(x.idx,x.front||0)):0,pc=tot?done/tot*100:0,pv=rs[rs.length-1],tg=pv&&pv.span?Math.max(1,Math.ceil(pv.span/2)):0;
 const td=new Date().toLocaleDateString('en-CA');let dn=0,ms=0;[...db.rounds.map(r=>r.days),a&&a.days,...pk.map(y=>y.days)].forEach(d=>{const e=d&&d[td];if(e){dn+=e.n||0;ms+=e.ms||0}});
@@ -367,7 +386,7 @@ h=bdHTML(E.fen,{flip:E.flip,sel:E.sel,ar:E.ar})+`<div class="pal"><button class=
 <div class="row"><button onclick="E.gr=grid('8/8/8/8/8/8/8/8 w');E.cas='';syncForm();sync()">Clear board</button><button onclick="fenIn(START);$('#fen').value=START">Start position</button><button onclick="E.flip=!E.flip;drawEd()">Flip</button></div>`}
 el.innerHTML=h;status()}
 function startRec(i){E.recI=i||0;sync();if(!V(E.fen)){$('#err').className='bad';$('#err').textContent='Fix the position first.';return}$('#err').textContent='';const g=new Chess(E.fen);E.rec={g,P:{g,sel:null,tg:[]},last:null};E.sols[E.recI]='';$('#sol'+E.recI).value='';drawEd()}
-function recMove(from,to,pr){const m=E.rec.g.move({from,to,promotion:pr||'q'});E.rec.last=[from,to];E.rec.P.sel=null;E.rec.P.tg=[];E.sols[E.recI]=(E.sols[E.recI]+' '+m.san).trim();$('#sol'+E.recI).value=E.sols[E.recI];drawEd()}
+function recMove(from,to,pr){const m=E.rec.g.move({from,to,promotion:pr||'q'});moveSnd(m);E.rec.last=[from,to];E.rec.P.sel=null;E.rec.P.tg=[];E.sols[E.recI]=(E.sols[E.recI]+' '+m.san).trim();$('#sol'+E.recI).value=E.sols[E.recI];drawEd()}
 function recUndo(){E.rec.g.undo();E.rec.last=null;E.rec.P.sel=null;E.rec.P.tg=[];E.sols[E.recI]=E.sols[E.recI].split(' ').slice(0,-1).join(' ');$('#sol'+E.recI).value=E.sols[E.recI];drawEd()}
 function savePuz(again){const er=m=>{$('#err').className='bad';$('#err').textContent=m};sync();if(!V(E.fen))return er('Invalid position.');const rs=E.sols.map(q=>q.trim()).filter(Boolean).map(q=>parseSol(E.fen,q));if(!rs.length)return er('Enter at least one solution.');const bd=rs.find(x=>x.err);if(bd)return er(bd.err);const all=[];rs.forEach(x=>{if(!all.some(y=>y.join(' ')==x.san.join(' ')))all.push(x.san)});if(!E.id&&!E.setId&&!$('#nset').value.trim())return er('Choose a set (or type a new set name) for this puzzle.');
 const p={id:E.id||uid(),title:E.title.trim()||'Puzzle '+(db.puzzles.length+1),fen:E.fen,solution:all[0],solutions:all,notes:E.notes},i=db.puzzles.findIndex(x=>x.id==p.id);i<0?db.puzzles.push(p):db.puzzles[i]=p;
@@ -385,7 +404,7 @@ function resume(){loadPuz();if(!act())return;act().paused=false;last=Date.now();
 function loadPuz(){goTop=true;const a=act();a.order=a.order.filter(pz);if(!a.order.length){db.active=null;save();return go('dash')}if(a.idx>=a.order.length)return finish();
 const puz=pz(a.order[a.idx]),g=new Chess(puz.fen);a.res[puz.id]=a.res[puz.id]||{t:0,m:0,h:0,r:0,ok:0,w:[]};
 T={g,P:{g,sel:null,tg:[]},puz,pid:puz.id,sol:puz.solution,lines:puz.solutions&&puz.solutions.length?puz.solutions:[puz.solution],al:[],ply:0,state:'play',flip:g.turn()=='b',last:null,hint:null,bad:null,busy:0,msg:'',ar:[],rev:a.idx<(a.front||0)};recalc()}
-let pref={auto:false,fen:false,goal:20,board:'orange',pieces:'cburnett'};try{Object.assign(pref,JSON.parse(localStorage.getItem('woodpecker.prefs')))}catch(e){}
+let pref={auto:false,fen:false,sound:true,goal:20,board:'orange',pieces:'cburnett'};try{Object.assign(pref,JSON.parse(localStorage.getItem('woodpecker.prefs')))}catch(e){}
 function setPref(k,v){pref[k]=v;try{localStorage.setItem('woodpecker.prefs',JSON.stringify(pref))}catch(e){}if(k=='fen'||k=='goal')render()}
 function copyTxt(b,t){const o=b.textContent,ok=()=>{b.textContent='Copied ✓';setTimeout(()=>{b.textContent=o},1200)},fb=()=>{const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();try{document.execCommand('copy');ok()}catch(e){}x.remove()};try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}}
 document.addEventListener('keydown',e=>{if(e.key=='Enter'&&view=='train'&&T&&(T.state=='solved'||T.state=='revealed')&&!/INPUT|TEXTAREA|SELECT|BUTTON|^A$/.test(e.target.tagName))next()});
@@ -395,12 +414,15 @@ onSq=sq=>{if(a.paused||T.busy||T.state!='play')return;const x=pick(T.P,sq);if(x=
 canDrag=sq=>!a.paused&&!T.busy&&T.state=='play'&&T.g.moves({square:sq}).length>0;
 onDrop=(f,t)=>{if(t&&t!=f)onSq(t);else if(!t){T.P.sel=null;T.P.tg=[];render()}};
 const board=a.paused?`<div class="ov"><b class="big">Paused</b><span class="mut">Board hidden while paused</span><button class="pri" onclick="act().paused=false;last=Date.now();render()">Resume</button></div>`:'<div class="bw">'+bdHTML(T.g.fen(),{flip:T.flip,sel:T.P.sel,tg:T.P.tg,last:T.last,hint:T.hint,bad:T.bad,ar:T.ar,ok:T.ok})+promoHTML(T.P,'t')+'</div>';
-return`<div class="tr"><div>${board}</div><div><div class="mut">${esc(s?.name)} · ${cycInfo(a.setId)}</div><h1 style="margin:2px 0">Puzzle ${a.idx+1} / ${n}</h1><div class="bar"><i style="width:${Math.max(a.idx,a.front||0)/n*100}%"></i></div>
-<div>${esc(T.puz.title)} — <b>${T.g.turn()=='w'?'White':'Black'}</b> to move</div>${T.lines.length>1?`<div class="mut">${T.lines.length} accepted solutions</div>`:''}
-<div class="row"><span>Puzzle <b id="tm">${fmt(r.t)}</b></span><span>Cycle <b id="tt">${fmt(sumT())}</b></span><span>Mistakes <b>${r.m}</b></span><span>Hints <b>${r.h}</b></span></div>
-${T.rev?'<div class="mut"><b>Review</b> — already done in this cycle; time and mistakes are not counted.</div>':''}<div class="${T.state=='solved'?'ok':'bad'}" style="min-height:24px"><b>${esc(T.msg)}</b></div>${T.state!='play'&&T.puz.notes?`<div class="mut">${esc(T.puz.notes)}</div>`:''}
-<div class="row"><button ${pl&&!a.paused?'':'disabled'} onclick="hint()">Hint</button><button ${pl&&!a.paused?'':'disabled'} onclick="reveal()">Show answer</button><button ${pl&&T.ply?'':'disabled'} onclick="tUndo()">Undo</button><button ${pl?'':'disabled'} onclick="tRestart()">Restart</button><button onclick="T.flip=!T.flip;render()">Flip</button><button onclick="setPref('fen',${!pref.fen})">${pref.fen?'Hide FEN':'Show FEN'}</button></div>${pref.fen?`<div class="card" style="padding:8px"><input readonly value="${esc(T.puz.fen)}" onclick="this.select()" style="width:100%"><div class="row" style="margin:6px 0 0"><button onclick="copyTxt(this,'${T.puz.fen}')">Copy FEN</button><a class="btn" href="https://lichess.org/analysis/${T.puz.fen.replace(/ /g,'_')}" target="_blank" rel="noopener">Analyse on Lichess ↗</a></div></div>`:''}
-<div class="row"><button ${a.idx>0&&!T.busy?'':'disabled'} onclick="prev()">← Previous</button>${T.rev&&T.state=='play'?'<button onclick="next()">Next →</button>':''}${T.rev?'<button onclick="jumpFront()">Back to current ⏭</button>':''}${T.state=='revealed'||(T.state=='solved'&&!pref.auto)?'<button class="pri" onclick="next()">Next puzzle →</button>':''}<button ${T.state=='play'&&!a.paused?'':'disabled'} onclick="act().paused=true;save();render()">Pause</button>${cb('ab',"abandon()",'Abandon cycle')}</div><label class="ck"><input type="checkbox" ${pref.auto?'checked':''} onchange="setPref('auto',this.checked)"> Jump to next puzzle immediately</label></div></div>`}
+const turn=T.g.turn()=='w'?'White':'Black',cls=T.state=='solved'?'ok':(T.msg&&T.msg[0]=='✗')?'bad':'',st=T.msg?esc(T.msg):(T.rev?'Review · ':'')+turn+' to move',
+nb=T.state=='revealed'||(T.state=='solved'&&!pref.auto)?'<button class="pri nb" onclick="next()">Next puzzle →</button>':(T.rev&&T.state=='play'?'<button class="nb" onclick="next()">Next →</button>':'');
+return`<div class="tr"><div>${board}<div class="sbar"><div class="smsg ${cls}"><b>${st}</b></div><span class="mut tmr"><b id="tm">${fmt(r.t)}</b></span>${nb}</div>${T.state!='play'&&T.puz.notes?`<div class="mut">${esc(T.puz.notes)}</div>`:''}
+<div class="row acts"><button ${pl&&!a.paused?'':'disabled'} onclick="hint()">Hint</button><button ${pl&&!a.paused?'':'disabled'} onclick="reveal()">Show answer</button><button ${pl&&T.ply?'':'disabled'} onclick="tUndo()">Undo</button><button ${pl?'':'disabled'} onclick="tRestart()">Restart</button><button onclick="T.flip=!T.flip;render()">Flip</button></div></div>
+<div><h1 class="ph">Puzzle ${a.idx+1} / ${n}</h1><div class="bar"><i style="width:${Math.max(a.idx,a.front||0)/n*100}%"></i></div>
+<div class="row stats"><span>Cycle <b id="tt">${fmt(sumT())}</b></span><span>Mistakes <b>${r.m}</b></span><span>Hints <b>${r.h}</b></span></div>
+${T.lines.length>1?`<div class="mut">${T.lines.length} accepted solutions</div>`:''}${T.rev?'<div class="mut"><b>Review</b> — already done in this cycle; time and mistakes are not counted.</div>':''}
+<div class="row"><button onclick="setPref('fen',${!pref.fen})">${pref.fen?'Hide FEN':'Show FEN'}</button><button onclick="setPref('sound',${pref.sound===false});render()">${pref.sound===false?'🔇 Sound off':'🔊 Sound on'}</button></div>${pref.fen?`<div class="card" style="padding:8px"><input readonly value="${esc(T.puz.fen)}" onclick="this.select()" style="width:100%"><div class="row" style="margin:6px 0 0"><button onclick="copyTxt(this,'${T.puz.fen}')">Copy FEN</button><a class="btn" href="https://lichess.org/analysis/${T.puz.fen.replace(/ /g,'_')}" target="_blank" rel="noopener">Analyse on Lichess ↗</a></div></div>`:''}
+<div class="row"><button ${a.idx>0&&!T.busy?'':'disabled'} onclick="prev()">← Previous</button>${T.rev?'<button onclick="jumpFront()">Back to current ⏭</button>':''}<button ${T.state=='play'&&!a.paused?'':'disabled'} onclick="act().paused=true;save();render()">Pause</button>${cb('ab',"abandon()",'Abandon cycle')}</div><label class="ck"><input type="checkbox" ${pref.auto?'checked':''} onchange="setPref('auto',this.checked)"> Jump to next puzzle immediately</label></div></div>`}
 const solSan=()=>T.lines.map(l=>l.join(' ')).join('  |  ');
 function recalc(){const h=T.g.history();T.al=T.lines.map((l,i)=>i).filter(i=>h.every((x,k)=>norm(T.lines[i][k]||'')==norm(x)))}
 function hint(){if(T.hint)return;const c=new Chess(T.g.fen()),m=c.move(T.lines[T.al[0]||0][T.ply],{sloppy:true});T.hint=m.from;if(!T.rev)act().res[T.pid].h++;save();render()}
@@ -422,29 +444,29 @@ ${pref.fen?`<div class="card" style="padding:8px"><input readonly value="${esc(t
 <div class="mut" style="margin-top:8px">Practice view — not counted in any cycle.</div></div></div>`}
 function pvAttempt(from,to,pr){const t=PV,g=t.g,tk=t.tok,m=g.move({from,to,promotion:pr||'q'});t.hint=t.bad=t.ok=null;t.msg='';t.ar=[];
 const ok=t.al.filter(i=>norm(t.lines[i][t.ply]||'')==norm(m.san));
-if(g.in_checkmate()||ok.length){t.last=[from,to];t.ok=to;t.ply++;if(ok.length)t.al=ok;if(g.in_checkmate()||t.al.some(i=>t.lines[i].length<=t.ply)){t.state='solved';t.msg='✓ Solved — '+t.lines[t.al[0]||0].join(' ');return render()}
-t.busy=1;render();setTimeout(()=>{if(PV!==t||t.tok!==tk)return;const o=g.move(t.lines[t.al[0]][t.ply],{sloppy:true});t.last=[o.from,o.to];t.ok=null;t.ply++;t.al=t.al.filter(k=>norm(t.lines[k][t.ply-1]||'')==norm(o.san));t.busy=0;if(t.al.some(k=>t.lines[k].length<=t.ply)){t.state='solved';t.msg='✓ Solved — '+t.lines[t.al[0]].join(' ')}render()},450)}
-else{g.undo();t.bad=to;t.msg='✗ '+m.san+' is not a solution';render()}}
+if(g.in_checkmate()||ok.length){moveSnd(m);t.last=[from,to];t.ok=to;t.ply++;if(ok.length)t.al=ok;if(g.in_checkmate()||t.al.some(i=>t.lines[i].length<=t.ply)){t.state='solved';setTimeout(()=>snd('solved'),150);t.msg='✓ Solved — '+t.lines[t.al[0]||0].join(' ');return render()}
+t.busy=1;render();setTimeout(()=>{if(PV!==t||t.tok!==tk)return;const o=g.move(t.lines[t.al[0]][t.ply],{sloppy:true});moveSnd(o);t.last=[o.from,o.to];t.ok=null;t.ply++;t.al=t.al.filter(k=>norm(t.lines[k][t.ply-1]||'')==norm(o.san));t.busy=0;if(t.al.some(k=>t.lines[k].length<=t.ply)){t.state='solved';setTimeout(()=>snd('solved'),150);t.msg='✓ Solved — '+t.lines[t.al[0]].join(' ')}render()},450)}
+else{snd('wrong');g.undo();t.bad=to;t.msg='✗ '+m.san+' is not a solution';render()}}
 function pvHint(){const t=PV;if(t.hint)return;const c=new Chess(t.g.fen()),m=c.move(t.lines[t.al[0]||0][t.ply],{sloppy:true});if(m){t.hint=m.from;render()}}
 function pvUndo(){const t=PV;if(!t.ply||t.busy||t.state!='play')return;do{t.g.undo();t.ply--}while(t.ply%2);pvAl(t);t.last=t.hint=t.bad=t.ok=null;t.P.sel=null;t.P.tg=[];t.msg='';t.ar=[];render()}
 function pvRestart(){const t=PV;t.tok++;t.g=new Chess(t.p.fen);t.P={g:t.g,sel:null,tg:[]};t.ply=0;t.al=t.lines.map((_,i)=>i);t.state='play';t.busy=0;t.last=t.hint=t.bad=t.ok=null;t.msg='';t.ar=[];render()}
 function pvShow(){const t=PV,ln=t.lines[t.al[0]||0],tk=++t.tok;t.state='shown';t.g=new Chess(t.p.fen);t.P={g:t.g,sel:null,tg:[]};t.ply=0;t.last=t.hint=null;t.busy=0;t.msg=(t.lines.length>1?'Solutions: ':'Solution: ')+t.lines.map(l=>l.join(' ')).join('  |  ');render();
-const iv=setInterval(()=>{if(PV!==t||t.tok!==tk||t.ply>=ln.length)return clearInterval(iv);const o=t.g.move(ln[t.ply],{sloppy:true});t.last=[o.from,o.to];t.ar=[[o.from,o.to]];t.ply++;render()},700)}
+const iv=setInterval(()=>{if(PV!==t||t.tok!==tk||t.ply>=ln.length)return clearInterval(iv);const o=t.g.move(ln[t.ply],{sloppy:true});moveSnd(o);t.last=[o.from,o.to];t.ar=[[o.from,o.to]];t.ply++;render()},700)}
 function prev(){const a=act();if(!a||a.idx<=0)return;if(a.front==null||a.front<a.idx)a.front=a.idx;a.idx--;save();loadPuz();render()}
 function jumpFront(){const a=act();a.idx=a.front;save();loadPuz();render()}
 function abandon(){db.active=null;T=null;save();go('dash')}
 function attempt(from,to,pr){const a=act(),t=T,g=t.g,r=a.res[t.pid],m=g.move({from,to,promotion:pr||'q'});t.hint=t.bad=t.ok=null;t.msg='';t.ar=[];
 const ok=t.al.filter(i=>norm(t.lines[i][t.ply]||'')==norm(m.san));
-if(g.in_checkmate()||ok.length){t.last=[from,to];t.ok=to;t.ply++;if(ok.length)t.al=ok;if(g.in_checkmate()||t.al.some(i=>t.lines[i].length<=t.ply))return solved();t.busy=1;render();
-setTimeout(()=>{if(T!==t)return;const o=g.move(t.lines[t.al[0]][t.ply],{sloppy:true});t.last=[o.from,o.to];t.ok=null;t.ply++;t.al=t.al.filter(k=>norm(t.lines[k][t.ply-1]||'')==norm(o.san));t.busy=0;t.al.some(k=>t.lines[k].length<=t.ply)?solved():render()},450)}
-else{g.undo();if(!t.rev){r.m++;r.w.push(m.san)}t.bad=to;t.msg='✗ '+m.san+' is not a solution';save();render()}}
-function solved(){const a=act(),t=T;t.state='solved';if(!t.rev)a.res[t.pid].ok=1;t.msg='✓ Solved — '+(t.lines.length>1&&t.al.length?t.lines[t.al[0]].join(' '):solSan());t.hint=null;save();render();if(pref.auto)setTimeout(()=>{if(T===t&&act()&&view=='train'&&T.state=='solved')next()},500)}
+if(g.in_checkmate()||ok.length){moveSnd(m);t.last=[from,to];t.ok=to;t.ply++;if(ok.length)t.al=ok;if(g.in_checkmate()||t.al.some(i=>t.lines[i].length<=t.ply))return solved();t.busy=1;render();
+setTimeout(()=>{if(T!==t)return;const o=g.move(t.lines[t.al[0]][t.ply],{sloppy:true});moveSnd(o);t.last=[o.from,o.to];t.ok=null;t.ply++;t.al=t.al.filter(k=>norm(t.lines[k][t.ply-1]||'')==norm(o.san));t.busy=0;t.al.some(k=>t.lines[k].length<=t.ply)?solved():render()},450)}
+else{snd('wrong');g.undo();if(!t.rev){r.m++;r.w.push(m.san)}t.bad=to;t.msg='✗ '+m.san+' is not a solution';save();render()}}
+function solved(){const a=act(),t=T;t.state='solved';setTimeout(()=>snd('solved'),150);if(!t.rev)a.res[t.pid].ok=1;t.msg='✓ Solved — '+(t.lines.length>1&&t.al.length?t.lines[t.al[0]].join(' '):solSan());t.hint=null;save();render();if(pref.auto)setTimeout(()=>{if(T===t&&act()&&view=='train'&&T.state=='solved')next()},500)}
 function reveal(){const a=act(),t=T;if(!t.rev)a.res[t.pid].r=1;const ln=t.lines[t.al[0]||0];t.state='revealed';t.hint=null;t.g=new Chess(t.puz.fen);t.P={g:t.g,sel:null,tg:[]};t.ply=0;t.last=null;t.msg=(t.lines.length>1?'Solutions: ':'Solution: ')+solSan();save();render();
-const iv=setInterval(()=>{if(T!==t||t.ply>=ln.length)return clearInterval(iv);const o=t.g.move(ln[t.ply],{sloppy:true});t.last=[o.from,o.to];t.ar=[[o.from,o.to]];t.ply++;render()},700)}
+const iv=setInterval(()=>{if(T!==t||t.ply>=ln.length)return clearInterval(iv);const o=t.g.move(ln[t.ply],{sloppy:true});moveSnd(o);t.last=[o.from,o.to];t.ar=[[o.from,o.to]];t.ply++;render()},700)}
 function next(){const a=act();if(T&&T.rev){a.idx++;loadPuz();render();return}dayRec(a).n++;a.idx++;a.front=Math.max(a.front||0,a.idx);save();if(a.idx>=a.order.length)return finish();loadPuz();render()}
 function finish(){const a=act(),rs=Object.values(a.res),n=a.order.length,tot=rs.reduce((x,r)=>x+r.t,0),sm=k=>rs.reduce((x,r)=>x+r[k],0);
 const R={id:uid(),setId:a.setId,n:roundsOf(a.setId).length+1,date:Date.now(),span:spanDays(a.start||Date.now(),Date.now()),days:a.days||{},total:tot,count:n,solved:rs.filter(r=>r.ok&&!r.r).length,clean:rs.filter(r=>r.ok&&!r.r&&!r.m).length,mistakes:sm('m'),hints:sm('h'),reveals:sm('r'),avg:tot/n,res:a.res};
-db.rounds.push(R);db.active=null;T=null;save();lastR=R;view='sum';render();enter();confetti()}
+db.rounds.push(R);db.active=null;T=null;save();lastR=R;view='sum';render();enter();confetti();snd('done')}
 const dl=d=>`<b class="${d<=0?'ok':'bad'}">${d<=0?'▼':'▲'} ${Math.abs(d).toFixed(1)}%</b>`;
 const dayRec=a=>{const k=new Date().toLocaleDateString('en-CA');a.days=a.days||{};return a.days[k]=a.days[k]||{ms:0,n:0}};
 const spanDays=(x,y)=>{const a=new Date(x),b=new Date(y);a.setHours(0,0,0,0);b.setHours(0,0,0,0);return Math.round((b-a)/864e5)+1};
